@@ -2,9 +2,10 @@
 #include "SkeletalMeshComponentBudgeted.h"
 #include "GameFramework/PlayerController.h"
 
-// Beta build 26966570 (UE4SS UHT dump) gives this class a budgeted mesh as CharacterMesh0. The public
-// build did not, which is why this was plain Super(ObjectInitializer) before 2026-11-29; with the plain
-// class every cooked NPC Blueprint logs "Could not find template object for CharacterMesh0".
+// Beta build 26966570 (UE4SS UHT dump) gives the player character a budgeted mesh as CharacterMesh0,
+// the same change as ABaseNPC. The public build did not, which is why this was plain
+// Super(ObjectInitializer) before 2026-11-29; the cooked player Blueprint's CharacterMesh0 template
+// is a USkeletalMeshComponentBudgeted, so the native default subobject has to match it.
 APlayerCharacterMaster::APlayerCharacterMaster(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer.SetDefaultSubobjectClass<USkeletalMeshComponentBudgeted>(TEXT("CharacterMesh0"))) {
 }
 

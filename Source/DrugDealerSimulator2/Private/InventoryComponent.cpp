@@ -31,6 +31,7 @@ UInventoryComponent::UInventoryComponent(const FObjectInitializer& ObjectInitial
     this->UsesClothes = false;
     this->UnboundSize = false;
     this->ClothesSlotDT = NULL;
+    this->SpecialSlotsDT = NULL;
     this->ItemDatabase = NULL;
     this->ConfigDatabase = NULL;
     this->PropertyDatabase = NULL;
