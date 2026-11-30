@@ -1,4 +1,4 @@
-#include "InventoryComponent.h"
+﻿#include "InventoryComponent.h"
 #include "Math/UnrealMathUtility.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
@@ -190,6 +190,131 @@ bool IsSameStackPayload(const FInventoryObjectData& Left, const FInventoryObject
         Left.SubstanceContents.GramAmount == Right.SubstanceContents.GramAmount;
 }
 
+const FItemData* NewStockPayload(const UInventoryComponent& Inventory, FName Id,
+    const FString& Timeout, FInventoryObjectData& Item)
+{
+    Item.ItemId = Id;
+    const FItemData* Row = FindOrdinaryItem(Inventory, Item);
+    if (!Row)
+    {
+        return nullptr;
+    }
+    if (const auto* Table = Inventory.ItemConvertionDatabase)
+    {
+        if (Table->GetRowStruct() != FAutoItemConvertion::StaticStruct())
+        {
+            return nullptr;
+        }
+        const auto* Conversion = Table->FindRow<FAutoItemConvertion>(Id, TEXT("Standalone PIE stock"), false);
+        if (Conversion && Conversion->InstantItemConvertion)
+        {
+            return nullptr;
+        }
+    }
+    Item.CurHealth = Row->InventoryMaxHealth;
+    Item.CurUsesLeft = Row->InventoryMaxUses;
+    Item.ItemTimeoutStatus = Timeout;
+    Item.SubstanceContents = Row->DefaultSubContents;
+    return HasOrdinaryPayload(Item) ? Row : nullptr;
+}
+
+struct FClothesChange
+{
+    explicit FClothesChange(const UInventoryComponent& Inventory)
+        : Clothes(Inventory.WornClothes), Items(Inventory.StoredItems), Indexes(Inventory.AssignedIndexes)
+    {
+    }
+
+    TMap<FName, FInventoryObjectData> Clothes;
+    TMap<FGuid, FInventoryObjectData> Items;
+    TMap<int32, FGuid> Indexes;
+
+    bool Fit(UInventoryComponent& Inventory, const FPieGridSize& Before,
+        const FInventoryObjectData* Returned = nullptr, int32 ReturnIndex = INDEX_NONE)
+    {
+        FPieGridSize After;
+        int32 QuickSlots;
+        {
+            TGuardValue<TMap<FName, FInventoryObjectData>> Guard(Inventory.WornClothes, Clothes);
+            After = GetPieGridSize(Inventory);
+            QuickSlots = PieQuickCount(Inventory);
+        }
+        if (After.Total <= 0)
+        {
+            return false;
+        }
+        TMap<int32, FGuid> Next;
+        if (Returned)
+        {
+            if (!Returned->StackGuid.IsValid() || Items.Contains(Returned->StackGuid) ||
+                !IsSlotInGrid(ReturnIndex, After.Ordinary()))
+            {
+                return false;
+            }
+            FInventoryObjectData Item = *Returned;
+            Item.IndexPlacement = ReturnIndex;
+            Next.Add(ReturnIndex, Item.StackGuid);
+            Items.Add(Item.StackGuid, Item);
+        }
+
+        TArray<int32> OldIndexes;
+        Indexes.GetKeys(OldIndexes);
+        OldIndexes.Sort();
+        TArray<FGuid> Relocate;
+        for (int32 Index : OldIndexes)
+        {
+            const FGuid Guid = Indexes.FindChecked(Index);
+            int32 Target = Index;
+            if (Index >= Before.Ordinary())
+            {
+                const int32 ConcealedIndex = Index - Before.Ordinary();
+                if (ConcealedIndex >= After.Concealed)
+                {
+                    return false;
+                }
+                Target = After.Ordinary() + ConcealedIndex;
+            }
+            else if (Index < -QuickSlots || Index >= After.Ordinary() || Next.Contains(Index))
+            {
+                Relocate.Add(Guid);
+                continue;
+            }
+            Next.Add(Target, Guid);
+            Items.FindChecked(Guid).IndexPlacement = Target;
+        }
+
+        int32 FreeIndex = 0;
+        for (const FGuid& Guid : Relocate)
+        {
+            while (FreeIndex < After.Ordinary() && Next.Contains(FreeIndex))
+            {
+                ++FreeIndex;
+            }
+            if (FreeIndex == After.Ordinary())
+            {
+                return false;
+            }
+            Next.Add(FreeIndex, Guid);
+            Items.FindChecked(Guid).IndexPlacement = FreeIndex;
+        }
+        Indexes = MoveTemp(Next);
+        return true;
+    }
+
+    void Commit(UInventoryComponent& Inventory, bool Notify)
+    {
+        Inventory.WornClothes = MoveTemp(Clothes);
+        Inventory.StoredItems = MoveTemp(Items);
+        Inventory.AssignedIndexes = MoveTemp(Indexes);
+        if (Notify)
+        {
+            Inventory.ClothesUpdated();
+            Inventory.InventoryUpdated();
+            Inventory.QuickSlotsUpdated();
+        }
+    }
+};
+
 struct FOrdinaryMigration
 {
     UInventoryComponent* Source = nullptr;
@@ -265,31 +390,8 @@ void UInventoryComponent::AddNewItem(FName ItemId, int32 Quantity, bool CheckOnl
     }
 
     FInventoryObjectData NewStack;
-    NewStack.ItemId = ItemId;
-    const FItemData* Row = FindOrdinaryItem(*this, NewStack);
+    const FItemData* Row = NewStockPayload(*this, ItemId, TimeoutStatus, NewStack);
     if (!Row)
-    {
-        return;
-    }
-    if (ItemConvertionDatabase)
-    {
-        if (ItemConvertionDatabase->GetRowStruct() != FAutoItemConvertion::StaticStruct())
-        {
-            return;
-        }
-        const FAutoItemConvertion* Conversion = ItemConvertionDatabase->FindRow<FAutoItemConvertion>(
-            ItemId, TEXT("Standalone PIE stock"), false);
-        if (Conversion && Conversion->InstantItemConvertion)
-        {
-            return;
-        }
-    }
-
-    NewStack.CurHealth = Row->InventoryMaxHealth;
-    NewStack.CurUsesLeft = Row->InventoryMaxUses;
-    NewStack.ItemTimeoutStatus = TimeoutStatus;
-    NewStack.SubstanceContents = Row->DefaultSubContents;
-    if (!HasOrdinaryPayload(NewStack))
     {
         return;
     }
@@ -361,6 +463,37 @@ void UInventoryComponent::AddSpecificItem(FInventoryObjectData InventoryData, bo
     if (!Row || Quantity > Row->InventoryMaxStack)
     {
         return;
+    }
+
+
+    // The cooked widget adds the garment before asking to remove it from the slot.
+    // For a drop into the same inventory, commit both changes together.
+    if (PieEquipmentEnabled(*this) && InventoryData.StackGuid.IsValid())
+    {
+        for (const auto& Pair : WornClothes)
+        {
+            const auto& Worn = Pair.Value;
+            if (Worn.StackGuid != InventoryData.StackGuid)
+            {
+                continue;
+            }
+            if (Quantity != 1 || Worn.CurStack != 1 || AssignedIndexes.Contains(IndexOverride) ||
+                !IsSameStackPayload(Worn, InventoryData))
+            {
+                return;
+            }
+            FClothesChange Change(*this);
+            Change.Clothes.Remove(Pair.Key);
+            if (Change.Fit(*this, Grid, &Worn, IndexOverride))
+            {
+                Leftover = 0;
+                if (!CheckOnly)
+                {
+                    Change.Commit(*this, !BlockInventoryUpdate);
+                }
+            }
+            return;
+        }
     }
 
     const FOrdinaryMigration Migration = ReadOrdinaryMigration();
@@ -792,19 +925,14 @@ int32 UInventoryComponent::GetInventoryItemSpace(FName ItemId)
 int32 UInventoryComponent::GetInventoryStackSpace(FName ItemId)
 {
     const FPieGridSize Grid = GetPieGridSize(*this);
-    if (!PieOrdinaryCraft::IsEnabled(GetOwner()) || !HasConsistentSlots(*this, Grid.Total))
+    if (IsPlayerInventory || !PieOrdinaryCraft::IsEnabled(GetOwner()) || !HasConsistentSlots(*this, Grid.Total))
     {
         return 0;
     }
     FInventoryObjectData Probe;
-    Probe.ItemId = ItemId;
-    const FItemData* Row = FindOrdinaryItem(*this, Probe);
+    // This query has no timeout argument, so it measures room for an untimed add.
+    const FItemData* Row = NewStockPayload(*this, ItemId, FString(), Probe);
     if (!Row)
-    {
-        return 0;
-    }
-    Probe.SubstanceContents = Row->DefaultSubContents;
-    if (!HasOrdinaryPayload(Probe))
     {
         return 0;
     }
@@ -812,8 +940,7 @@ int32 UInventoryComponent::GetInventoryStackSpace(FName ItemId)
     for (const auto& Entry : StoredItems)
     {
         const FInventoryObjectData& Stack = Entry.Value;
-        if (Stack.ItemId == ItemId && IsSlotInGrid(Stack.IndexPlacement, Grid.Ordinary()) &&
-            Stack.CurHealth == 0.0f && Stack.CurUsesLeft == 0 && HasOrdinaryPayload(Stack))
+        if (IsSlotInGrid(Stack.IndexPlacement, Grid.Ordinary()) && IsSameStackPayload(Stack, Probe))
         {
             Space += FMath::Max(0, Row->InventoryMaxStack - Stack.CurStack);
         }
@@ -916,30 +1043,61 @@ FInventoryGridData UInventoryComponent::GetClothesSlotContent(FName SlotID)
 
 bool UInventoryComponent::TrySetClothesSlotContent(FName SlotID, FInventoryObjectData content)
 {
-    if (!PieEquipmentEnabled(*this) || !UsesClothes || !ItemDatabase || !ClothesSlotDT ||
-        SlotID.IsNone() || !ClothesSlotDT->GetRowMap().Contains(SlotID) || WornClothes.Contains(SlotID) ||
-        content.CurStack != 1 || !FMath::IsFinite(content.CurHealth)) return false;
-    const FItemData* Row = ItemDatabase->FindRow<FItemData>(content.ItemId, TEXT("PIE clothing"), false);
-    if (!Row || Row->ItemCategory != EItemCategory::Clothes || Row->ItemSpecialType != SlotID) return false;
-    const FPieGridSize Before = GetPieGridSize(*this);
-    WornClothes.Add(SlotID, content);
-    const FPieGridSize After = GetPieGridSize(*this);
-    bool ChangesOccupiedSlotType = false;
-    for (const auto& Slot : AssignedIndexes)
+    if (!PieEquipmentEnabled(*this) || !UsesClothes || !ClothesSlotDT ||
+        SlotID.IsNone() || !ClothesSlotDT->GetRowMap().Contains(SlotID) || content.CurStack != 1)
     {
-        ChangesOccupiedSlotType |= Slot.Key >= 0 && (Slot.Key >= Before.Ordinary()) != (Slot.Key >= After.Ordinary());
-    }
-    if (After.Total <= 0 || ChangesOccupiedSlotType || !HasConsistentSlots(*this, After.Total))
-    {
-        WornClothes.Remove(SlotID);
         return false;
     }
-    if (!BlockInventoryUpdate) { ClothesUpdated(); InventoryUpdated(); }
+    const auto* Row = FindOrdinaryItem(*this, content);
+    const FPieGridSize Before = GetPieGridSize(*this);
+    if (!Row || Row->ItemCategory != EItemCategory::Clothes || Row->ItemSpecialType != SlotID ||
+        !HasConsistentSlots(*this, Before.Total))
+    {
+        return false;
+    }
+
+    FClothesChange Change(*this);
+    const auto* Worn = WornClothes.Find(SlotID);
+    int32 ReturnIndex = INDEX_NONE;
+    if (Worn)
+    {
+        // Exchange uses the grid cell freed by the incoming garment.
+        const auto* Incoming = StoredItems.Find(content.StackGuid);
+        if (!Incoming || Incoming->CurStack != 1 || !IsSlotInGrid(Incoming->IndexPlacement, Before.Ordinary()) ||
+            !IsSameStackPayload(*Incoming, content))
+        {
+            return false;
+        }
+        ReturnIndex = Incoming->IndexPlacement;
+        Change.Indexes.Remove(ReturnIndex);
+        Change.Items.Remove(content.StackGuid);
+    }
+    if (!content.StackGuid.IsValid())
+    {
+        content.StackGuid = FGuid::NewGuid();
+    }
+    Change.Clothes.Add(SlotID, content);
+    if (!Change.Fit(*this, Before, Worn, ReturnIndex))
+    {
+        return false;
+    }
+    Change.Commit(*this, !BlockInventoryUpdate);
     return true;
 }
 
 void UInventoryComponent::RemoveClothItem(FName SlotID)
 {
+    const FPieGridSize Before = GetPieGridSize(*this);
+    if (!PieEquipmentEnabled(*this) || !WornClothes.Contains(SlotID) || !HasConsistentSlots(*this, Before.Total))
+    {
+        return;
+    }
+    FClothesChange Change(*this);
+    Change.Clothes.Remove(SlotID);
+    if (Change.Fit(*this, Before))
+    {
+        Change.Commit(*this, !BlockInventoryUpdate);
+    }
 }
 
 void UInventoryComponent::GetWornAllClothes(TArray<FInventoryObjectData>& OutClothes)
