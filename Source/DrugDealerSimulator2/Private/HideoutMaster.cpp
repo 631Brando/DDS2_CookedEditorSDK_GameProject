@@ -56,13 +56,17 @@ const FCraftRecipeeData* FindOrdinaryRecipe(const AHideoutMaster& Hideout, FName
     return Recipe;
 }
 
-float GetLotDuration(const AHideoutMaster& Hideout, const FCraftRecipeeData& Recipe, FGuid Station, float Speed)
+const FHideoutEquipmentData* FindDeployedEquipmentRow(const AHideoutMaster& Hideout, FGuid Station)
 {
     const auto* Deployed = Hideout.DeployedEquipment.Find(Station);
-    const auto* Equipment = Deployed
+    return Deployed
         ? FindCraftRow<FHideoutEquipmentData>(Hideout.EquipmentDatabase, Deployed->EquipmentID)
         : nullptr;
-    if (Equipment)
+}
+
+float GetLotDuration(const AHideoutMaster& Hideout, const FCraftRecipeeData& Recipe, FGuid Station, float Speed)
+{
+    if (const auto* Equipment = FindDeployedEquipmentRow(Hideout, Station))
     {
         if (const float* Multiplier = Hideout.CraftingStationSpeedMap.Find(Equipment->EquipmentCraftingStationID))
         {
@@ -465,9 +469,9 @@ int32 AHideoutMaster::CheckMaxCrafterQuerySpace(FGuid CrafterGuid, bool HasLabTe
     {
         return 0;
     }
-    const auto* Equipment = DeployedEquipment.Find(CrafterGuid);
+    const auto* Equipment = FindDeployedEquipmentRow(*this, CrafterGuid);
     const auto* Station = Equipment
-        ? FindCraftRow<FCraftStationClassData>(CraftingStationDatabase, Equipment->EquipmentID)
+        ? FindCraftRow<FCraftStationClassData>(CraftingStationDatabase, Equipment->EquipmentCraftingStationID)
         : nullptr;
     if (!Station)
     {

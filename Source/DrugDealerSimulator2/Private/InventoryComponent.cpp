@@ -102,12 +102,17 @@ FInventoryGridData QuickCell(const UInventoryComponent& Inventory, int32 Placeme
     return Cell;
 }
 
-FPieGridSize GetPieGridSize(const UInventoryComponent& Inventory)
+bool IsStandalonePieInventory(const UInventoryComponent& Inventory)
 {
     const UWorld* World = Inventory.GetWorld();
     const AActor* Owner = Inventory.GetOwner();
-    if (!PieTransfersEnabled() || !World || World->WorldType != EWorldType::PIE ||
-        World->GetNetMode() != NM_Standalone || !Owner || !Owner->HasAuthority())
+    return PieTransfersEnabled() && World && World->WorldType == EWorldType::PIE &&
+        World->GetNetMode() == NM_Standalone && Owner && Owner->HasAuthority();
+}
+
+FPieGridSize GetPieGridSize(const UInventoryComponent& Inventory)
+{
+    if (!IsStandalonePieInventory(Inventory))
     {
         return {};
     }
@@ -377,7 +382,7 @@ UInventoryComponent::UInventoryComponent(const FObjectInitializer& ObjectInitial
 void UInventoryComponent::AddNewItem(FName ItemId, int32 Quantity, bool CheckOnly, const FString& TimeoutStatus, int32& Leftover)
 {
     Leftover = 0;
-    if (!PieTransfersEnabled())
+    if (!IsStandalonePieInventory(*this))
     {
         return;
     }
@@ -447,7 +452,7 @@ void UInventoryComponent::AddNewItemArray(TArray<FName> ItemIds, TArray<int32> Q
 void UInventoryComponent::AddSpecificItem(FInventoryObjectData InventoryData, bool CheckOnly, int32& Leftover, int32 Quantity, int32 IndexOverride)
 {
     Leftover = 0;
-    if (!PieTransfersEnabled())
+    if (!IsStandalonePieInventory(*this))
     {
         return;
     }
@@ -638,18 +643,20 @@ void UInventoryComponent::MoveItem(FGuid ItemToMove, int32 TargetIndex, int32 Mo
 {
     CanMove = false;
     StackLeft = 0;
-    if (!PieTransfersEnabled())
+    if (!IsStandalonePieInventory(*this))
     {
         return;
     }
     StackLeft = MoveQuantity;
     const FPieGridSize Grid = GetPieGridSize(*this);
-    if (!IsSlotInGrid(TargetIndex, Grid.Ordinary()) || !CheckStackQuantityExists(ItemToMove, MoveQuantity))
+    FInventoryObjectData* SourceStack = StoredItems.Find(ItemToMove);
+    if (!SourceStack || SourceStack->CurStack != MoveQuantity ||
+        !IsSlotInGrid(TargetIndex, Grid.Ordinary()) || !CheckStackQuantityExists(ItemToMove, MoveQuantity))
     {
         return;
     }
 
-    FInventoryObjectData& Source = StoredItems.FindChecked(ItemToMove);
+    FInventoryObjectData& Source = *SourceStack;
     const int32 SourceIndex = Source.IndexPlacement;
     if (SourceIndex != TargetIndex)
     {
@@ -1163,7 +1170,7 @@ void UInventoryComponent::GetInventoryWeight(float& WeightTotal, FInventoryWeigh
         const FItemData* Row = FindOrdinaryItem(*this, Stack);
         if (!Row || !FMath::IsFinite(Row->InventoryWeightGrams) || Row->InventoryWeightGrams < 0.0f)
         {
-            return;
+            continue;
         }
         TotalGrams += static_cast<double>(Row->InventoryWeightGrams) * Stack.CurStack;
     }

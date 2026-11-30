@@ -107,6 +107,9 @@ results — the actual behaviour lives in the shipped game binary at runtime.
   the controller, so testing does not depend on the game's Enhanced Input setup being wired up.
 - `-DDS2PIEInventoryTransfers` — enables ordinary whole-stack transfers, container stock
   and inventory weight in authoritative standalone PIE.
+- `-DDS2PIEOrdinaryCraft` — enables ordinary hideout crafting and storage checks.
+- `-DDS2PIEPlayerEquipment` — enables ordinary clothing changes and quickslot checks.
+- `-DDS2PIEOrdinaryStackSplits` — enables partial transfers through the inventory split dialog.
 
 With `-DDS2PIEInventoryTransfers -DDS2PIEPlayerEquipment`, press **I** in standalone
 PIE to open the original character screen. On the tested starting outfit it showed
