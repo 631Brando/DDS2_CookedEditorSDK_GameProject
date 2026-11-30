@@ -103,6 +103,26 @@ two exceptions, which are original code rather than stubs, are:
 - `PlayerCharacterMaster::Tick` — restores basic mouse-look in PIE by polling raw mouse delta off
   the controller, so testing does not depend on the game's Enhanced Input setup being wired up.
 
+## Which game build this matches
+
+This branch of `Source/` and `Plugins/` matches the **`community_ui_overhaul` Steam beta, build 26966570**
+(the "new UI" dev build). It was regenerated from a UE4SS v3.0.1 UHT header dump of that build.
+
+- **It needs the matching engine.** The beta was built on a modified UE 5.3.2: `FRichImageRow` has a second
+  brush, `URichTextBlockImageDecorator` an `ImageSetXSX` table, `USkinnedMeshComponent` an extra flag in the
+  middle of the class, and `APlayerController`/`UUserWidget` a `PassRenderTarget` event. Cooked data is read
+  by property position, so an editor without those crashes opening Isla Sombra. They are in the cooked-editor
+  engine release that accompanies this change (`MIF_COOKED_EDITOR_CHANGES.md` section 8 in the engine repo).
+- **What changed here:** 44 new game classes (the new UI's action bar, input glyphs, CommonGame-based game
+  instance/local player/UI manager, session and DLC subsystems, game-feature actions), four changed layouts
+  (`FGameDlcEntry`, `UInventoryComponent`, `FAccountHistoryItem`, `UOnlinePlatformHelperSubsystem`), NPC and
+  player meshes are now `USkeletalMeshComponentBudgeted`, and three new layout-stub plugins - `CommonGame`,
+  `CommonUser`, `ModularGameplayActors` - for Lyra modules the game ships and the engine does not.
+- **On the public branch** you may still be fine with the previous SDK; whether the public build has the same
+  engine changes has not been checked.
+- After switching game builds, run the installer with `-ForceAssetRegistry` so the Content Browser lists the
+  build you have.
+
 ---
 
 ## Making a mod

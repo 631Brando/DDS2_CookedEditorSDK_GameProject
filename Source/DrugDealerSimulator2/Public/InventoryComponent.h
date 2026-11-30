@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "UObject/NoExportTypes.h"
-#include "Components/ActorComponent.h"
+#include "UObject/NoExportTypes.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=CoreUObject -ObjectName=Guid -FallbackName=Guid
+#include "Components/ActorComponent.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=Engine -ObjectName=ActorComponent -FallbackName=ActorComponent
 #include "EMoneyDenomination.h"
 #include "InventoryGridData.h"
 #include "InventoryObjectData.h"
@@ -13,6 +13,7 @@
 #include "InventoryComponent.generated.h"
 
 class UDataTable;
+class UInventoryComponent;
 
 UCLASS(Blueprintable, ClassGroup=Custom, meta=(BlueprintSpawnableComponent))
 class DRUGDEALERSIMULATOR2_API UInventoryComponent : public UActorComponent {
@@ -58,6 +59,9 @@ public:
     UDataTable* ClothesSlotDT;
     
     UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
+    UDataTable* SpecialSlotsDT;
+    
+    UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
     UDataTable* ItemDatabase;
     
     UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
@@ -98,6 +102,9 @@ public:
     UFUNCTION(BlueprintCallable)
     bool SwitchStacks(FGuid Stack01, FGuid Stack02);
     
+    UFUNCTION(BlueprintCallable)
+    bool SwapStacksWith(UInventoryComponent* Other, FGuid MyStack, FGuid OtherStack);
+    
     UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
     void SpecialSlotsUpdated();
     
@@ -112,6 +119,12 @@ public:
     
     UFUNCTION(BlueprintCallable)
     void SetBlockInventoryUpdate(bool BlockState);
+    
+    UFUNCTION(BlueprintCallable)
+    bool ReplaceStack(FGuid StackGuid, FInventoryObjectData NewData);
+    
+    UFUNCTION(BlueprintCallable)
+    bool ReplaceSlotItem(FName SlotID, FInventoryObjectData NewItem, FInventoryObjectData& OutOld);
     
     UFUNCTION(BlueprintCallable)
     bool RemoveStackQuantity(FGuid StackGuid, int32 Quantity);
@@ -170,8 +183,20 @@ public:
     UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
     void ItemRemoved(FName ItemId, int32 Quantity);
     
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    bool ItemFitsSpecialSlot(FName ItemId, FName SlotID) const;
+    
     UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
     void ItemAdded(FName ItemId, int32 Qantity);
+    
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    bool IsKeyItem(FName ItemId) const;
+    
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    bool IsClothingPiece(FInventoryObjectData Item) const;
+    
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    bool IsClothesSlot(FName SlotID) const;
     
     UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
     void InventoryUpdated();
@@ -263,6 +288,9 @@ public:
     UFUNCTION(BlueprintCallable)
     bool CompareItemsStackable(FInventoryObjectData Object1, FInventoryObjectData Object2);
     
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    bool ClothFitsSlot(FName ItemId, FName SlotID) const;
+    
     UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
     void ClothesUpdated();
     
@@ -277,6 +305,12 @@ public:
     
     UFUNCTION(BlueprintCallable)
     void ChargePlayerMoney(FName CurrencyID, int32 Quantity);
+    
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    bool CanSwapStacks(const UInventoryComponent* From, FInventoryObjectData Dragged, FInventoryObjectData Target) const;
+    
+    UFUNCTION(BlueprintCallable)
+    bool CanStackOnto(FInventoryObjectData Dragged, FInventoryObjectData Target);
     
     UFUNCTION(BlueprintCallable)
     void AddSpecificItem(FInventoryObjectData InventoryData, bool CheckOnly, int32& Leftover, int32 Quantity, int32 IndexOverride);
@@ -295,6 +329,10 @@ public:
     
     UFUNCTION(BlueprintCallable)
     void AddClothDamage(FName SlotID, float Damage);
+    
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    bool AcceptsItem(FName ItemId) const;
+    
 
 protected:
     // modkit: not reflected properties (no UPROPERTY) in the real source, so the SDK's reflection-based header
