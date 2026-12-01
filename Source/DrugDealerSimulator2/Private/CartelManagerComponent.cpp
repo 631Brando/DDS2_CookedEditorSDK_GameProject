@@ -1,4 +1,46 @@
 #include "CartelManagerComponent.h"
+#include "PieOrdinaryCraft.h"
+#if WITH_EDITOR
+#include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "GameFramework/PlayerController.h"
+#include "UObject/UnrealType.h"
+#endif
+
+namespace
+{
+const FName CraftingUnlockGroup(TEXT("CRAFTING"));
+
+#if WITH_EDITOR
+void RefreshPieCraftingWidgets(AActor* Owner)
+{
+    UClass* CraftingWidgetClass = FindObject<UClass>(nullptr,
+        TEXT("/Game/GUI/Player/BigTabs/FocusActionScreens/FAS_CraftingDefaultWidget.FAS_CraftingDefaultWidget_C"));
+    if (!CraftingWidgetClass)
+    {
+        return;
+    }
+
+    TArray<UUserWidget*> Widgets;
+    UWidgetBlueprintLibrary::GetAllWidgetsOfClass(Owner, Widgets, CraftingWidgetClass, false);
+    static const FName StationPropertyName(TEXT("StationRef"));
+    static const FName RefreshFunctionName(TEXT("RefreshRecipies"));
+    for (UUserWidget* Widget : Widgets)
+    {
+        const APlayerController* Player = Widget->GetOwningPlayer();
+        const auto* StationProperty = FindFProperty<FObjectPropertyBase>(Widget->GetClass(), StationPropertyName);
+        const AActor* Station = StationProperty
+            ? Cast<AActor>(StationProperty->GetObjectPropertyValue_InContainer(Widget)) : nullptr;
+        UFunction* Refresh = Widget->FindFunction(RefreshFunctionName);
+        if (Player && Player->IsLocalController() && Player->GetWorld() == Owner->GetWorld() &&
+            IsValid(Station) && Station->GetWorld() == Owner->GetWorld() && Refresh && Refresh->ParmsSize == 0)
+        {
+            Widget->ProcessEvent(Refresh, nullptr);
+        }
+    }
+}
+#endif
+}
 
 UCartelManagerComponent::UCartelManagerComponent(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer) {
     this->EquipmentDatabase = NULL;
@@ -12,6 +54,24 @@ bool UCartelManagerComponent::UnlockNewCartelPet(FName PetID) {
 
 
 void UCartelManagerComponent::UnlockElement(FName UnlockGroup, FName NewUnlockElement, const FString& SpecificPlayer) {
+    if (!PieOrdinaryCraft::IsEnabled(GetOwner()) || UnlockGroup != CraftingUnlockGroup ||
+        NewUnlockElement.IsNone() || !SpecificPlayer.IsEmpty())
+    {
+        return;
+    }
+
+#if WITH_EDITOR
+    const bool bAlreadyShared = IsElementUnlocked(UnlockGroup, NewUnlockElement);
+#endif
+    UnlockGroupData.FindOrAdd(UnlockGroup).ListData.Add(NewUnlockElement, TEXT(""));
+    // The cooked event forwards the shared unlock to the local controller.
+    UnlockLocalElement(UnlockGroup, NewUnlockElement);
+#if WITH_EDITOR
+    if (!bAlreadyShared)
+    {
+        RefreshPieCraftingWidgets(GetOwner());
+    }
+#endif
 }
 
 
@@ -106,11 +166,19 @@ void UCartelManagerComponent::KillCartelCharacter(FGuid CharacterGuid) {
 }
 
 bool UCartelManagerComponent::IsElementUnlockedForPlayer(FName UnlockGroup, FName NewUnlockElement, const FString& PlayerID) {
-    return false;
+    // This PIE path only implements grants shared by the entire cartel.
+    return IsElementUnlocked(UnlockGroup, NewUnlockElement);
 }
 
 bool UCartelManagerComponent::IsElementUnlocked(FName UnlockGroup, FName NewUnlockElement) {
-    return false;
+    if (!PieOrdinaryCraft::IsEnabled(GetOwner()) || UnlockGroup != CraftingUnlockGroup || NewUnlockElement.IsNone())
+    {
+        return false;
+    }
+
+    const FUnlockGroupData* Group = UnlockGroupData.Find(UnlockGroup);
+    const FString* Grant = Group ? Group->ListData.Find(NewUnlockElement) : nullptr;
+    return Grant && Grant->IsEmpty();
 }
 
 bool UCartelManagerComponent::HasBankMoney(float CashAmount) {
