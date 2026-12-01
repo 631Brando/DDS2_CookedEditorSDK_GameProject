@@ -105,8 +105,10 @@ two exceptions, which are original code rather than stubs, are:
 
 ## Which game build this matches
 
-This branch of `Source/` and `Plugins/` matches the **`community_ui_overhaul` Steam beta, build 26966570**
-(the "new UI" dev build). It was regenerated from a UE4SS v3.0.1 UHT header dump of that build.
+This branch of `Source/` and `Plugins/` matches the **`community_ui_overhaul` Steam beta, build 27030011**
+(the "new UI" dev build, updated 2026-11-30). It was regenerated from UE4SS v3.0.1 UHT header dumps: first of
+build 26966570, then brought up to 27030011 from a dump of that build. Each beta update can change the game's
+classes; if the editor crashes opening Isla Sombra after Steam updates the beta, the stub needs the same refresh.
 
 - **It needs the matching engine.** The beta was built on a modified UE 5.3.2: `FRichImageRow` has a second
   brush, `URichTextBlockImageDecorator` an `ImageSetXSX` table, `USkinnedMeshComponent` an extra flag in the
