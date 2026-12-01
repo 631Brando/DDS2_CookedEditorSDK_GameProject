@@ -186,6 +186,19 @@ const FItemData* FindOrdinaryItem(const UInventoryComponent& Inventory, const FI
     return Row && Row->ItemCategory != EItemCategory::Keys && Row->InventoryMaxStack > 0 ? Row : nullptr;
 }
 
+bool IsPieUnitCash(const UInventoryComponent& Inventory, FName Currency, const FInventoryObjectData& Stack)
+{
+    const FName* Small = Inventory.CurrencySmallMap.Find(Currency);
+    const FName* Large = Inventory.CurrencyLargeMap.Find(Currency);
+    if ((!Small || Stack.ItemId != *Small) && (!Large || Stack.ItemId != *Large))
+    {
+        return false;
+    }
+    const FItemData* Row = FindOrdinaryItem(Inventory, Stack);
+    return Row && Row->ItemCategory == EItemCategory::Money && Row->ValueCurrency == Currency &&
+        Row->ValuePerPiece == 1;
+}
+
 bool IsSameStackPayload(const FInventoryObjectData& Left, const FInventoryObjectData& Right)
 {
     return Left.ItemId == Right.ItemId && Left.CurHealth == Right.CurHealth &&
@@ -594,11 +607,68 @@ void UInventoryComponent::AddMoney(FName CurrencyID, EMoneyDenomination Denomina
 
 int32 UInventoryComponent::CountPlayerMoney(FName CurrencyID)
 {
-    return 0;
+    if (!IsPlayerInventory || CurrencyID.IsNone() || !PieOrdinaryCraft::IsEnabled(GetOwner()))
+    {
+        return 0;
+    }
+    const FPieGridSize Grid = GetPieGridSize(*this);
+    if (!HasConsistentSlots(*this, Grid.Total))
+    {
+        return 0;
+    }
+    int64 Total = 0;
+    for (const auto& Slot : AssignedIndexes)
+    {
+        if (IsSlotInGrid(Slot.Key, Grid.Ordinary()))
+        {
+            const FInventoryObjectData& Stack = StoredItems.FindChecked(Slot.Value);
+            if (IsPieUnitCash(*this, CurrencyID, Stack))
+            {
+                Total += Stack.CurStack;
+            }
+        }
+    }
+    return static_cast<int32>(FMath::Min<int64>(Total, MAX_int32));
 }
 
 void UInventoryComponent::ChargePlayerMoney(FName CurrencyID, int32 Quantity)
 {
+    if (Quantity <= 0 || CountPlayerMoney(CurrencyID) < Quantity)
+    {
+        return;
+    }
+    TArray<int32> Positions;
+    AssignedIndexes.GetKeys(Positions);
+    Positions.Sort();
+    const int32 Ordinary = GetPieGridSize(*this).Ordinary();
+    for (const int32 Position : Positions)
+    {
+        if (!IsSlotInGrid(Position, Ordinary))
+        {
+            continue;
+        }
+        const FGuid Guid = AssignedIndexes.FindChecked(Position);
+        FInventoryObjectData& Stack = StoredItems.FindChecked(Guid);
+        if (IsPieUnitCash(*this, CurrencyID, Stack))
+        {
+            const int32 Debited = FMath::Min(Quantity, Stack.CurStack);
+            Stack.CurStack -= Debited;
+            Quantity -= Debited;
+            if (Stack.CurStack == 0)
+            {
+                StoredItems.Remove(Guid);
+                AssignedIndexes.Remove(Position);
+            }
+            if (Quantity == 0)
+            {
+                break;
+            }
+        }
+    }
+    if (!BlockInventoryUpdate)
+    {
+        InventoryUpdated();
+    }
 }
 
 void UInventoryComponent::CountItems(FName ItemId, FName ItemSpecialType, bool SumAmounts, int32& OutNumber)
@@ -1128,6 +1198,38 @@ void UInventoryComponent::GetClothSlotsList(TArray<FSpecialSlotListItem>& OutSlo
 void UInventoryComponent::GetClothesStats(TArray<FPropertyListItem>& AllProperties)
 {
     AllProperties.Reset();
+    if (!PieEquipmentEnabled(*this) || !UsesClothes || !ItemDatabase)
+    {
+        return;
+    }
+
+    TMap<FName, float> Totals;
+    for (const auto& Slot : WornClothes)
+    {
+        const FItemData* Row = ItemDatabase->FindRow<FItemData>(
+            Slot.Value.ItemId, TEXT("Standalone PIE clothes stats"), false);
+        if (!Row)
+        {
+            continue;
+        }
+        for (const auto& Property : Row->ItemProperties)
+        {
+            if (!Property.Key.IsNone() && FMath::IsFinite(Property.Value))
+            {
+                Totals.FindOrAdd(Property.Key) += Property.Value;
+            }
+        }
+    }
+
+    TArray<FName> PropertyIDs;
+    Totals.GetKeys(PropertyIDs);
+    PropertyIDs.Sort(FNameLexicalLess());
+    for (const FName PropertyID : PropertyIDs)
+    {
+        FPropertyListItem& Property = AllProperties.AddDefaulted_GetRef();
+        Property.PropertyID = PropertyID;
+        Property.PropertyValue = Totals.FindChecked(PropertyID);
+    }
 }
 
 void UInventoryComponent::SetDefaultClothes()

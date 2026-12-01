@@ -12,6 +12,12 @@ namespace
 const FName CraftingUnlockGroup(TEXT("CRAFTING"));
 const FName CharacterUnlockGroup(TEXT("CHARACTER"));
 
+bool SupportsPieSharedUnlock(FName Group, FName Element)
+{
+    return Group == CraftingUnlockGroup || Group == CharacterUnlockGroup ||
+        (Group == TEXT("FEATURE") && Element == TEXT("NEGOTIATIONS"));
+}
+
 #if WITH_EDITOR
 void RefreshPieCraftingWidgets(AActor* Owner)
 {
@@ -56,7 +62,7 @@ bool UCartelManagerComponent::UnlockNewCartelPet(FName PetID) {
 
 void UCartelManagerComponent::UnlockElement(FName UnlockGroup, FName NewUnlockElement, const FString& SpecificPlayer) {
     if (!PieOrdinaryCraft::IsEnabled(GetOwner()) ||
-        (UnlockGroup != CraftingUnlockGroup && UnlockGroup != CharacterUnlockGroup) ||
+        !SupportsPieSharedUnlock(UnlockGroup, NewUnlockElement) ||
         NewUnlockElement.IsNone() || !SpecificPlayer.IsEmpty())
     {
         return;
@@ -174,7 +180,7 @@ bool UCartelManagerComponent::IsElementUnlockedForPlayer(FName UnlockGroup, FNam
 
 bool UCartelManagerComponent::IsElementUnlocked(FName UnlockGroup, FName NewUnlockElement) {
     if (!PieOrdinaryCraft::IsEnabled(GetOwner()) ||
-        (UnlockGroup != CraftingUnlockGroup && UnlockGroup != CharacterUnlockGroup) || NewUnlockElement.IsNone())
+        !SupportsPieSharedUnlock(UnlockGroup, NewUnlockElement) || NewUnlockElement.IsNone())
     {
         return false;
     }

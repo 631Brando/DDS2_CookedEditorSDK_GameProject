@@ -64,6 +64,9 @@ public:
     
     UFUNCTION(BlueprintCallable)
     void GetTownReputation(int32& ReputationLevel, float& ReputationValue);
+
+    UFUNCTION(BlueprintCallable, Category="PIE Testing")
+    bool SetPieReputationForTesting(int32 ReputationLevel, float ReputationValue);
     
     UFUNCTION(BlueprintCallable)
     bool GetDrugSaleEnabled(FName DrugID);
@@ -88,6 +91,10 @@ public:
     
     UFUNCTION(BlueprintCallable)
     void AddDrugDemand(FName DrugID, FName DistrictID, float DemandAmount, bool ForceCreate);
+
+private:
+    int32 PieTestReputationLevel = INDEX_NONE;
+    float PieTestReputationValue = 0.0f;
     
 };
 
