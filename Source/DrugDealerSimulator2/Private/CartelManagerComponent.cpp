@@ -10,6 +10,7 @@
 namespace
 {
 const FName CraftingUnlockGroup(TEXT("CRAFTING"));
+const FName CharacterUnlockGroup(TEXT("CHARACTER"));
 
 #if WITH_EDITOR
 void RefreshPieCraftingWidgets(AActor* Owner)
@@ -54,7 +55,8 @@ bool UCartelManagerComponent::UnlockNewCartelPet(FName PetID) {
 
 
 void UCartelManagerComponent::UnlockElement(FName UnlockGroup, FName NewUnlockElement, const FString& SpecificPlayer) {
-    if (!PieOrdinaryCraft::IsEnabled(GetOwner()) || UnlockGroup != CraftingUnlockGroup ||
+    if (!PieOrdinaryCraft::IsEnabled(GetOwner()) ||
+        (UnlockGroup != CraftingUnlockGroup && UnlockGroup != CharacterUnlockGroup) ||
         NewUnlockElement.IsNone() || !SpecificPlayer.IsEmpty())
     {
         return;
@@ -67,7 +69,7 @@ void UCartelManagerComponent::UnlockElement(FName UnlockGroup, FName NewUnlockEl
     // The cooked event forwards the shared unlock to the local controller.
     UnlockLocalElement(UnlockGroup, NewUnlockElement);
 #if WITH_EDITOR
-    if (!bAlreadyShared)
+    if (UnlockGroup == CraftingUnlockGroup && !bAlreadyShared)
     {
         RefreshPieCraftingWidgets(GetOwner());
     }
@@ -171,7 +173,8 @@ bool UCartelManagerComponent::IsElementUnlockedForPlayer(FName UnlockGroup, FNam
 }
 
 bool UCartelManagerComponent::IsElementUnlocked(FName UnlockGroup, FName NewUnlockElement) {
-    if (!PieOrdinaryCraft::IsEnabled(GetOwner()) || UnlockGroup != CraftingUnlockGroup || NewUnlockElement.IsNone())
+    if (!PieOrdinaryCraft::IsEnabled(GetOwner()) ||
+        (UnlockGroup != CraftingUnlockGroup && UnlockGroup != CharacterUnlockGroup) || NewUnlockElement.IsNone())
     {
         return false;
     }
