@@ -52,6 +52,9 @@ public:
     void SetContext(UActionBarContext* NewContext, bool bRefreshImmediately);
     
     UFUNCTION(BlueprintCallable)
+    bool SetActionShown(UActionBarActionData* ActionData, bool bShown, bool bRefreshImmediately);
+    
+    UFUNCTION(BlueprintCallable)
     void Refresh();
     
     UFUNCTION(BlueprintCallable, BlueprintPure)

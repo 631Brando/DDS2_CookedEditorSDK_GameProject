@@ -15,6 +15,10 @@ bool UBlueprintCPPHelperLibrary::SaveArrayToFile(const TArray<FString>& StringAr
     return false;
 }
 
+TArray<FString> UBlueprintCPPHelperLibrary::RemoveLegacySaveDuplicates(const TArray<FString>& Paths) {
+    return TArray<FString>();
+}
+
 TArray<FString> UBlueprintCPPHelperLibrary::ReadPathFolders(const FString& DirectoryPath) {
     return TArray<FString>();
 }

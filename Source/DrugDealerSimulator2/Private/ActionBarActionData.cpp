@@ -3,6 +3,8 @@
 UActionBarActionData::UActionBarActionData() {
     this->InputAction = NULL;
     this->Priority = 0;
+    this->bHideWhenNoInputToShow = false;
+    this->ShowOnlyWhileWidgetShown = NULL;
 }
 
 bool UActionBarActionData::HasInputHintOverrideForDevice(EActionBarInputDeviceType DeviceType) const {

@@ -26,6 +26,9 @@ private:
     UFUNCTION(BlueprintCallable)
     static bool SaveArrayToFile(const TArray<FString>& StringArray, const FString& Filename);
     
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    static TArray<FString> RemoveLegacySaveDuplicates(const TArray<FString>& Paths);
+    
     UFUNCTION(BlueprintCallable)
     static TArray<FString> ReadPathFolders(const FString& DirectoryPath);
     

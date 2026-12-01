@@ -7,10 +7,17 @@ UUserInterfaceLibrary::UUserInterfaceLibrary() {
 void UUserInterfaceLibrary::SuppressHoverTooltipsWhileMenuOpen(UMenuAnchor* Anchor) {
 }
 
-void UUserInterfaceLibrary::ShowFloatingTooltipWhileFocused(UWidget* Anchor, UWidget* Tooltip, const FUserInterfaceFocusVisualEvent& OnShown, const FUserInterfaceFocusVisualEvent& OnHidden, float Gap, int32 ZOrder, UWidget* PlaceBelow, UWidget* PlaceBeside) {
+void UUserInterfaceLibrary::ShowFloatingTooltipWhileFocused(UWidget* Anchor, UWidget* Tooltip, const FUserInterfaceFocusVisualEvent& OnShown, const FUserInterfaceFocusVisualEvent& OnHidden, float Gap, int32 ZOrder, UWidget* PlaceBelow, UWidget* PlaceBeside, UWidget* KeepAbove) {
 }
 
 void UUserInterfaceLibrary::SetNavigationRulesCustomBoundary(UWidget* Widget, FCustomWidgetNavigationDelegate Delegate) {
+}
+
+void UUserInterfaceLibrary::ReleasePlayerInputKey(APlayerController* PlayerController, FKey Key) {
+}
+
+bool UUserInterfaceLibrary::PressButtonOnGamepadKey(const FKeyEvent& KeyEvent, FKey Key, UButton* Button) {
+    return false;
 }
 
 bool UUserInterfaceLibrary::PressButtonIfAvailable(UButton* Button) {
@@ -40,6 +47,14 @@ UUserWidget* UUserInterfaceLibrary::GetOwningUserWidget(const UWidget* Widget) {
     return NULL;
 }
 
+bool UUserInterfaceLibrary::FocusShownWidgetOfClass(const UObject* WorldContext, TSubclassOf<UUserWidget> WidgetClass) {
+    return false;
+}
+
+bool UUserInterfaceLibrary::FocusChildAt(UPanelWidget* Panel, int32 ChildIndex) {
+    return false;
+}
+
 UWidget* UUserInterfaceLibrary::FindShownWidgetWithInterface(UWidget* Root, TSubclassOf<UInterface> Interface) {
     return NULL;
 }
@@ -52,7 +67,19 @@ int32 UUserInterfaceLibrary::FindNearestChildIndex(UPanelWidget* Panel, UWidget*
     return 0;
 }
 
+UWidget* UUserInterfaceLibrary::FindNavigationTargetInPanels(UWidget* Context, EUINavigation Direction, UWidget* FirstPanel, UWidget* SecondPanel, UWidget* Otherwise) {
+    return NULL;
+}
+
+int32 UUserInterfaceLibrary::FindFocusedChildIndex(UPanelWidget* Panel) {
+    return 0;
+}
+
 UWidget* UUserInterfaceLibrary::FindFirstFocusableDescendant(UWidget* Root) {
+    return NULL;
+}
+
+UWidget* UUserInterfaceLibrary::FindFirstFocusableChild(UPanelWidget* Panel) {
     return NULL;
 }
 

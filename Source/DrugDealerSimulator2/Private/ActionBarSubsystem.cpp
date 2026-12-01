@@ -18,6 +18,10 @@ void UActionBarSubsystem::SetGlyphDatabase(UInputGlyphDatabase* NewGlyphDatabase
 void UActionBarSubsystem::SetContext(UActionBarContext* NewContext, bool bRefreshImmediately) {
 }
 
+bool UActionBarSubsystem::SetActionShown(UActionBarActionData* ActionData, bool bShown, bool bRefreshImmediately) {
+    return false;
+}
+
 void UActionBarSubsystem::Refresh() {
 }
 

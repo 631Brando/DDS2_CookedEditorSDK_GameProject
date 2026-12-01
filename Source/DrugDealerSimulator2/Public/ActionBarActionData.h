@@ -4,9 +4,11 @@
 #include "ActionBarDeviceInputHintOverride.h"
 #include "ActionBarInputHintToken.h"
 #include "EActionBarInputDeviceType.h"
+#include "Templates/SubclassOf.h"
 #include "ActionBarActionData.generated.h"
 
 class UInputAction;
+class UUserWidget;
 
 UCLASS(Blueprintable)
 class DRUGDEALERSIMULATOR2_API UActionBarActionData : public UPrimaryDataAsset {
@@ -26,6 +28,12 @@ public:
     
     UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
     TArray<FActionBarInputHintToken> DefaultInputHintOverride;
+    
+    UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
+    bool bHideWhenNoInputToShow;
+    
+    UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
+    TSubclassOf<UUserWidget> ShowOnlyWhileWidgetShown;
     
     UActionBarActionData();
 
