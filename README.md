@@ -136,9 +136,11 @@ bin, retries when it is full, and acknowledges each completed lot.
 
 Use a disposable test profile with a known deterministic recipe that produces one
 ordinary item type, such as the DIY Table recipe `C-STASH-FOOD`. The native queue
-does not accept recipes with substance inputs or outputs, random outputs, waste,
-or additional feature and equipment requirements. Scope requests to supported
-recipes before the cooked request path debits ingredients. Cancellation, time
+also accepts known pure substances from hideout storage as inputs to recipes with
+one ordinary item output. The DIY recipe `P-GAS-M` uses this route. Substance
+outputs, random outputs, waste, and additional feature and equipment requirements
+are outside the supported recipe scope. The cooked craft request checks this scope
+before debiting ingredients. Cancellation, time
 catch-up, save/load, multiplayer and Shipping behavior are outside this test path.
 
 ---

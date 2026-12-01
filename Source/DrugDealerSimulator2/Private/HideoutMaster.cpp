@@ -5,6 +5,8 @@
 #include "HideoutEquipmentData.h"
 #include "PieOrdinaryCraft.h"
 #include "SubstanceData.h"
+#include "UObject/Stack.h"
+#include "UObject/UnrealType.h"
 
 namespace
 {
@@ -31,10 +33,10 @@ const RowType* FindCraftRow(const UDataTable* Table, FName Id)
         : nullptr;
 }
 
-const FCraftRecipeeData* FindOrdinaryRecipe(const AHideoutMaster& Hideout, FName RecipeId)
+const FCraftRecipeeData* FindPieCraftRecipe(const AHideoutMaster& Hideout, FName RecipeId)
 {
     const auto* Recipe = FindCraftRow<FCraftRecipeeData>(Hideout.CraftingRecipiesDatabase, RecipeId);
-    if (!Recipe || Recipe->OutputItems.Num() != 1 || !Recipe->InputSubstances.IsEmpty() ||
+    if (!Recipe || Recipe->OutputItems.Num() != 1 ||
         !Recipe->OutputSubstances.IsEmpty() || !Recipe->OutputChanceItems.IsEmpty() ||
         !Recipe->RequiredFeatures.IsEmpty() || !Recipe->RequiredEquipment.IsEmpty() ||
         Recipe->WasteAmount != 0.0f || !FMath::IsFinite(Recipe->BaseCraftTime) || Recipe->BaseCraftTime <= 0.0f)
@@ -49,6 +51,14 @@ const FCraftRecipeeData* FindOrdinaryRecipe(const AHideoutMaster& Hideout, FName
     for (const auto& Input : Recipe->InputItems)
     {
         if (Input.Key.IsNone() || Input.Value <= 0)
+        {
+            return nullptr;
+        }
+    }
+    for (const auto& Input : Recipe->InputSubstances)
+    {
+        if (Input.Key.IsNone() || !FMath::IsFinite(Input.Value) || Input.Value <= 0.0f ||
+            !FindCraftRow<FSubstanceData>(Hideout.SubstanceDatabase, Input.Key))
         {
             return nullptr;
         }
@@ -214,7 +224,7 @@ void AHideoutMaster::OutputCraftingQueryItem(FGuid ItemGuid, bool Simulation, fl
         return;
     }
     FCraftingQueryItem* Item = CraftingQuery.Find(ItemGuid);
-    const auto* Recipe = Item ? FindOrdinaryRecipe(*this, Item->CraftID) : nullptr;
+    const auto* Recipe = Item ? FindPieCraftRecipe(*this, Item->CraftID) : nullptr;
     if (!Recipe || Item->CraftingQuantity <= 0)
     {
         return;
@@ -449,7 +459,7 @@ void AHideoutMaster::CraftingTick(float deltaTime, bool Simulation) {
         const FGuid Station = Item->CraftingStationGuid;
         VisitedStations.Add(Station);
         const FName Recipe = Item->CraftID;
-        if (!DeployedEquipment.Contains(Station) || !FindOrdinaryRecipe(*this, Recipe))
+        if (!DeployedEquipment.Contains(Station) || !FindPieCraftRecipe(*this, Recipe))
         {
             continue;
         }
@@ -469,6 +479,21 @@ int32 AHideoutMaster::CheckMaxCrafterQuerySpace(FGuid CrafterGuid, bool HasLabTe
     {
         return 0;
     }
+#if WITH_EDITOR
+    // The cooked request checks queue space before removing any ingredients.
+    // Its recipe parameter is available only for that synchronous call.
+    const FFrame* Frame = FFrame::GetThreadLocalTopStackFrame();
+    if (Frame && Frame->Object == this && Frame->Node &&
+        Frame->Node->GetFName() == TEXT("RequestStartCrafting"))
+    {
+        const auto* CraftId = FindFProperty<FNameProperty>(Frame->Node, TEXT("CraftID"));
+        if (!Frame->Locals || !CraftId || !CraftId->HasAnyPropertyFlags(CPF_Parm) ||
+            !FindPieCraftRecipe(*this, CraftId->GetPropertyValue_InContainer(Frame->Locals)))
+        {
+            return 0;
+        }
+    }
+#endif
     const auto* Equipment = FindDeployedEquipmentRow(*this, CrafterGuid);
     const auto* Station = Equipment
         ? FindCraftRow<FCraftStationClassData>(CraftingStationDatabase, Equipment->EquipmentCraftingStationID)
@@ -561,7 +586,7 @@ void AHideoutMaster::AddCraftingQueue(FName RecipieID, FGuid CraftingStationGuid
     {
         return;
     }
-    const auto* Recipe = FindOrdinaryRecipe(*this, RecipieID);
+    const auto* Recipe = FindPieCraftRecipe(*this, RecipieID);
     if (!Recipe)
     {
         return;
