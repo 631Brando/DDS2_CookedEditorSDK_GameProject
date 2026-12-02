@@ -13,6 +13,9 @@ class DRUGDEALERSIMULATOR2_API UBlueprintCPPHelperLibrary : public UBlueprintFun
 public:
     UBlueprintCPPHelperLibrary();
 
+    UFUNCTION(BlueprintCallable)
+    static TArray<uint8> ConvertColorsToBytes(TArray<FColor> Colors, int32 Size);
+
 private:
     UFUNCTION(BlueprintCallable)
     static TArray<FSaleCalendarData> SortSaleCalendarData(const TArray<FSaleCalendarData>& SaleCalendar, FSortSaleCalendarDataPredicate Predicate);
@@ -43,9 +46,6 @@ private:
     
     UFUNCTION(BlueprintCallable)
     static FString EncodeSessionPassword(FText Password);
-    
-    UFUNCTION(BlueprintCallable)
-    static TArray<uint8> ConvertColorsToBytes(TArray<FColor> Colors, int32 Size);
     
     UFUNCTION(BlueprintCallable, BlueprintPure)
     static int32 CompareFText(const FText& A, const FText& B);

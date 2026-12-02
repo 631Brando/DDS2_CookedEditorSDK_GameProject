@@ -16,6 +16,7 @@ public:
     UWorldTimeManager(const FObjectInitializer& ObjectInitializer);
 
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 
     UFUNCTION(BlueprintCallable)
     void StartNewDay();
@@ -37,6 +38,10 @@ public:
     
     UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
     void DayChanged(int32 NewDayIndex);
-    
+
+private:
+    void BeginPlay() override;
+
+    float GlobalTimeMultiplier = 24.0f;
 };
 

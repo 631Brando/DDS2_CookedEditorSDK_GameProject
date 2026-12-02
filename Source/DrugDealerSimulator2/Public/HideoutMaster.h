@@ -224,8 +224,12 @@ public:
     void AddCraftingQueue(FName RecipieID, FGuid CraftingStationGuid, int32 Quantity, float EqSpeedMultiplier, bool InsertFirst);
 
 private:
+    bool TickPieCrafting(float DeltaTime, bool Simulation);
+    bool TickPieMixing(float Step);
+
     // Acknowledgements belong to the current synchronous Blueprint output attempt.
     FGuid PieOutputAttempt;
+    FGuid PieCancellationInProgress;
     bool bPieCraftTickInProgress = false;
 };
 

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "FindSessionsCallbackProxy.h"
+#include "Interfaces/OnlineSessionInterface.h"
 #include "DdsUserSessionSettings.h"
 #include "MultiplayerOnCreateSessionCompleteDelegate.h"
 #include "MultiplayerOnDestroySessionCompleteDelegate.h"
@@ -21,6 +22,16 @@ public:
 private:
     UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
     ULocalPlayer* LocalPlr;
+
+    bool bOwnsPieOfflineSession = false;
+    IOnlineSessionPtr BrowseSessions;
+    TSharedPtr<FOnlineSessionSearch> ActiveSearch;
+    FDelegateHandle SearchCompleteHandle;
+    IOnlineSessionPtr JoiningSessions;
+    FDelegateHandle JoinCompleteHandle;
+
+    void FinishSessionSearch(bool bSuccessful);
+    void FinishSessionJoin(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
     
 public:
     UPROPERTY(BlueprintAssignable, BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
@@ -51,6 +62,7 @@ public:
     bool bIsJoiningSession;
     
     UOnlinePlatformHelperSubsystem();
+    virtual void Deinitialize() override;
 
     UFUNCTION(BlueprintCallable)
     void UnloadDlcRelatedGameFeaturePlugin(FName DlcEntryRowName, bool bKeepFeatureRegistered);

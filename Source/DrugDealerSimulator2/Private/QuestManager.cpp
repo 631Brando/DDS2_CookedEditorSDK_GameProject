@@ -2,6 +2,16 @@
 #include "PieOrdinaryCraft.h"
 #include "TaskData.h"
 
+namespace
+{
+const FName ClientSaleTask(TEXT("TASK-SALE"));
+
+bool IsTaskVisibleTo(const FTaskItemData& Task, const FString& PlayerID)
+{
+    return Task.TaskAssignedPlayers.IsEmpty() || Task.TaskAssignedPlayers == PlayerID;
+}
+}
+
 UQuestManager::UQuestManager(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer) {
     this->TaskDatabase = NULL;
 }
@@ -15,26 +25,41 @@ void UQuestManager::RegisterNewTask(FName TaskID, FGuid AssignedClient, const FS
     Success = false;
     NewGuid.Invalidate();
     if (!PieOrdinaryCraft::IsEnabled(GetOwner()) || !TaskDatabase || TaskID.IsNone() ||
-        AssignedClient.IsValid() || !AssignedPlayers.IsEmpty() || TaskNameMap.Contains(TaskID))
+        (AssignedClient.IsValid() ? TaskClientMap.Contains(AssignedClient) : TaskNameMap.Contains(TaskID)))
     {
         return;
     }
 
     const FTaskData* Definition = TaskDatabase->FindRow<FTaskData>(TaskID, TEXT("PIE task registration"), false);
-    if (!Definition || Definition->SharingPolicy != ETaskSharePolicy::CartelTask ||
-        !Definition->OneTimeTask || Definition->RequiredMoney != 0 || !Definition->RequiredItems.IsEmpty())
+    if (!Definition || Definition->RequiredMoney != 0 || !Definition->RequiredItems.IsEmpty())
+    {
+        return;
+    }
+    const bool bClientSale = AssignedClient.IsValid();
+    if ((bClientSale && TaskID != ClientSaleTask) ||
+        (!bClientSale && (TaskID == ClientSaleTask || !AssignedPlayers.IsEmpty() ||
+            Definition->SharingPolicy != ETaskSharePolicy::CartelTask || !Definition->OneTimeTask)))
     {
         return;
     }
 
     FTaskItemData Task;
     Task.TaskID = TaskID;
+    Task.ClientGuid = AssignedClient;
     Task.TaskIntStatus = static_cast<int32>(ETaskStatus::Active);
+    Task.TaskAssignedPlayers = AssignedPlayers;
     Task.TaskNameOverride = MoveTemp(NameOverride);
     Task.TaskDescOverride = MoveTemp(DescOverride);
     NewGuid = FGuid::NewGuid();
     TaskList.Add(NewGuid, MoveTemp(Task));
-    TaskNameMap.Add(TaskID, NewGuid);
+    if (bClientSale)
+    {
+        TaskClientMap.Add(AssignedClient, NewGuid);
+    }
+    else
+    {
+        TaskNameMap.Add(TaskID, NewGuid);
+    }
     Success = true;
     TaskListUpdated();
 }
@@ -53,17 +78,44 @@ ETaskStatus UQuestManager::GetTaskStatus(const FString& PlayerNetID, FName TaskI
 }
 
 void UQuestManager::GetTaskList(const FString& PlayerStringID, bool IgnorePlayerFilter, bool ActiveOnly, TArray<FTaskItemData>& OutList) {
+    OutList.Reset();
+    if (!PieOrdinaryCraft::IsEnabled(GetOwner()))
+    {
+        return;
+    }
+    for (const TPair<FGuid, FTaskItemData>& Entry : TaskList)
+    {
+        const FTaskItemData& Task = Entry.Value;
+        if ((IgnorePlayerFilter || IsTaskVisibleTo(Task, PlayerStringID)) &&
+            (!ActiveOnly || Task.TaskIntStatus == static_cast<int32>(ETaskStatus::Active)))
+        {
+            OutList.Add(Task);
+        }
+    }
 }
 
 void UQuestManager::GetTaskHistory(FName TaskID, bool& WasAdded, bool& WasFinished) {
+    const ETaskStatus Status = GetTaskStatus(FString(), TaskID);
+    WasAdded = Status != ETaskStatus::Inactive;
+    WasFinished = Status == ETaskStatus::Completed || Status == ETaskStatus::Failed;
 }
 
 FTaskItemData UQuestManager::GetClientTaskData(FGuid ClientGuid) {
+    if (PieOrdinaryCraft::IsEnabled(GetOwner()) && ClientGuid.IsValid())
+    {
+        const FGuid* TaskGuid = TaskClientMap.Find(ClientGuid);
+        const FTaskItemData* Task = TaskGuid ? TaskList.Find(*TaskGuid) : nullptr;
+        if (Task && Task->ClientGuid == ClientGuid &&
+            Task->TaskIntStatus == static_cast<int32>(ETaskStatus::Active))
+        {
+            return *Task;
+        }
+    }
     return FTaskItemData{};
 }
 
 bool UQuestManager::CheckTaskWasAdded(FName TaskID, const FString& PlayerNetID) {
-    return false;
+    return GetTaskStatus(PlayerNetID, TaskID) != ETaskStatus::Inactive;
 }
 
 bool UQuestManager::CheckPlayerHasTask(const FString& PlayerNetID, FName TaskID) {
@@ -96,7 +148,23 @@ bool UQuestManager::ChangeTaskStatus(FGuid TaskGuid, const FString& PlayerNetID,
 }
 
 bool UQuestManager::ChangeClientTaskStatus(FGuid ClientGuid, const FString& PlayerNetID, ETaskStatus NewStatus) {
-    return false;
+    if (!PieOrdinaryCraft::IsEnabled(GetOwner()) || !ClientGuid.IsValid() || !PlayerNetID.IsEmpty() ||
+        NewStatus != ETaskStatus::Completed)
+    {
+        return false;
+    }
+    const FGuid TaskGuid = TaskClientMap.FindRef(ClientGuid);
+    FTaskItemData* Task = TaskList.Find(TaskGuid);
+    if (!Task || Task->ClientGuid != ClientGuid || Task->TaskIntStatus != static_cast<int32>(ETaskStatus::Active))
+    {
+        return false;
+    }
+
+    Task->TaskIntStatus = static_cast<int32>(NewStatus);
+    TaskClientMap.Remove(ClientGuid);
+    TaskStatusChanged(TaskGuid, *Task);
+    TaskListUpdated();
+    return true;
 }
 
 

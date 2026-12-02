@@ -1,4 +1,7 @@
 #include "HideoutMaster.h"
+#include "CartelManagerComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/GameModeBase.h"
 #include "CraftRecipeeData.h"
 #include "CraftStationClassData.h"
 #include "HideoutData.h"
@@ -11,6 +14,18 @@
 namespace
 {
 const FName SubstanceStorage(TEXT("HIDEOUT-SUBSTANCE-STORAGE"));
+
+bool CanStoreKnownMix(AHideoutMaster& Hideout, const FGuid& MixGuid, float Amount)
+{
+    if (!PieOrdinaryCraft::IsEnabled(&Hideout) || !MixGuid.IsValid() || !FMath::IsFinite(Amount) ||
+        Amount < 0.0f || Amount > Hideout.GetTotalStorageFreeSpace())
+    {
+        return false;
+    }
+    const AGameModeBase* GameMode = Hideout.GetWorld()->GetAuthGameMode();
+    UCartelManagerComponent* Cartel = GameMode ? GameMode->FindComponentByClass<UCartelManagerComponent>() : nullptr;
+    return Cartel && Cartel->GetMixStatus(MixGuid) != EMixStatus::DoesNotExist;
+}
 
 TArray<FPropertyListItem> MakePropertyList(const TMap<FName, float>& Properties)
 {
@@ -133,10 +148,33 @@ void AHideoutMaster::UpdateEquipmentProperties() {
 }
 
 bool AHideoutMaster::UpdateDeployedEquipmentTransform(FHideoutDeployedEqData EqData, FGuid EqGuid) {
-    return false;
+    FHideoutDeployedEqData* Existing = PieOrdinaryCraft::IsEnabled(this) && EqGuid.IsValid()
+        ? DeployedEquipment.Find(EqGuid) : nullptr;
+    if (!Existing || Existing->EquipmentID != EqData.EquipmentID || !EqData.RelativeTransform.IsValid())
+    {
+        return false;
+    }
+    Existing->RelativeTransform = EqData.RelativeTransform;
+    return true;
 }
 
 void AHideoutMaster::UpdateCraftingFlow(float TimeElapsed) {
+    if (!PieOrdinaryCraft::IsEnabled(this) || bPieCraftTickInProgress ||
+        !FMath::IsFinite(TimeElapsed) || TimeElapsed < 0.0f || TimeElapsed > MAX_int32)
+    {
+        return;
+    }
+
+    // Catch-up uses half-second batches and stops once no queue is left.
+    const int64 Steps = FMath::CeilToInt64(static_cast<double>(TimeElapsed) * 2.0);
+    for (int64 Step = 0; Step < Steps && (!CraftingQuery.IsEmpty() || !MixingQuery.IsEmpty()); ++Step)
+    {
+        if (!TickPieCrafting(0.5f, true))
+        {
+            break;
+        }
+    }
+    CraftingQueryChanged();
 }
 
 
@@ -144,6 +182,10 @@ void AHideoutMaster::UpdateCraftingFlow(float TimeElapsed) {
 void AHideoutMaster::SetCraftingTickEnabled(bool TickEnabled, float TimeElapsed) {
     if (PieOrdinaryCraft::IsEnabled(this))
     {
+        if (TickEnabled && TimeElapsed > 0.0f)
+        {
+            UpdateCraftingFlow(TimeElapsed);
+        }
         CraftingTickEnabled = TickEnabled;
         SetActorTickEnabled(TickEnabled);
     }
@@ -179,6 +221,25 @@ void AHideoutMaster::RemoveSubstance(FName SubstanceID, float RemoveAmount, bool
 }
 
 void AHideoutMaster::RemoveMix(FGuid MixGuid, float RemoveAmount, bool RemoveAll) {
+    if (!PieOrdinaryCraft::IsEnabled(this) || !MixGuid.IsValid() ||
+        (!RemoveAll && (!FMath::IsFinite(RemoveAmount) || RemoveAmount <= 0.0f)))
+    {
+        return;
+    }
+    FStoredSubstanceData* Stock = StoredMixes.Find(MixGuid);
+    if (!Stock)
+    {
+        return;
+    }
+    if (RemoveAll || RemoveAmount >= Stock->StoredAmount)
+    {
+        StoredMixes.Remove(MixGuid);
+    }
+    else
+    {
+        Stock->StoredAmount -= RemoveAmount;
+    }
+    SubstanceStorageChanged();
 }
 
 void AHideoutMaster::RemoveDeployedEquipment(FGuid EqGuid) {
@@ -215,11 +276,17 @@ void AHideoutMaster::RemoveDeployedEquipment(FGuid EqGuid) {
 }
 
 void AHideoutMaster::PurgeAllSubstanceStorage() {
+    if (PieOrdinaryCraft::IsEnabled(this) && (!StoredSubstances.IsEmpty() || !StoredMixes.IsEmpty()))
+    {
+        StoredSubstances.Reset();
+        StoredMixes.Reset();
+        SubstanceStorageChanged();
+    }
 }
 
 
 void AHideoutMaster::OutputCraftingQueryItem(FGuid ItemGuid, bool Simulation, float SpeedOverride, float CartelSpeedMultiplier) {
-    if (Simulation || !PieOrdinaryCraft::IsEnabled(this) || PieOutputAttempt != ItemGuid || !ItemGuid.IsValid())
+    if (!PieOrdinaryCraft::IsEnabled(this) || PieOutputAttempt != ItemGuid || !ItemGuid.IsValid())
     {
         return;
     }
@@ -259,7 +326,8 @@ void AHideoutMaster::LoopCraftingQuery(FGuid ItemGuid) {
 
 
 float AHideoutMaster::GetTotalWasteAmount() {
-    return 0.0f;
+    const FStoredSubstanceData* Waste = PieOrdinaryCraft::IsEnabled(this) ? StoredSubstances.Find(TEXT("WASTE")) : nullptr;
+    return Waste ? Waste->StoredAmount : 0.0f;
 }
 
 float AHideoutMaster::GetTotalStorageMass() {
@@ -322,10 +390,33 @@ void AHideoutMaster::GetSubstanceList(TArray<FStoredSubstanceData>& SubstanceLis
 }
 
 void AHideoutMaster::GetMixStorageSize(FGuid MixGuid, bool DedicatedOnly, float& TotalStored, float& MaxStorage) {
+    if (!PieOrdinaryCraft::IsEnabled(this))
+    {
+        return;
+    }
+
+    const FStoredSubstanceData* Stock = StoredMixes.Find(MixGuid);
+    TotalStored = Stock ? Stock->StoredAmount : 0.0f;
+    MaxStorage = Stock ? Stock->StoredMaxAdd : 0.0f;
+    if (!DedicatedOnly || !Stock)
+    {
+        MaxStorage += GetMaxGeneralStorage();
+    }
 }
 
 TArray<FMixingQueryItem> AHideoutMaster::GetMixingQuery(FGuid EquipmentGuid, bool SkipFiltering) {
-    return TArray<FMixingQueryItem>();
+    TArray<FMixingQueryItem> Result;
+    if (PieOrdinaryCraft::IsEnabled(this))
+    {
+        for (const auto& Entry : MixingQuery)
+        {
+            if (SkipFiltering || Entry.Value.CraftingStationGuid == EquipmentGuid)
+            {
+                Result.Add(Entry.Value);
+            }
+        }
+    }
+    return Result;
 }
 
 float AHideoutMaster::GetMaxGeneralStorage() {
@@ -427,26 +518,42 @@ FGuid AHideoutMaster::GetCraftDuplicate(FName RecipieID, FGuid StationGuid) {
 }
 
 float AHideoutMaster::GetCategoryMaxStorage(FGuid CategoryGuid) {
-    return 0.0f;
+    return GetMaxGeneralStorage();
 }
 
 void AHideoutMaster::GatherCraftingSationMaps() {
-}
-
-void AHideoutMaster::CraftingTick(float deltaTime, bool Simulation) {
-    if (Simulation || !PieOrdinaryCraft::IsEnabled(this) || bPieCraftTickInProgress ||
-        !FMath::IsFinite(deltaTime) || deltaTime <= 0.0f)
+    if (!PieOrdinaryCraft::IsEnabled(this) || !CraftingStationDatabase ||
+        CraftingStationDatabase->GetRowStruct() != FCraftStationClassData::StaticStruct())
     {
         return;
     }
-    const float Step = deltaTime * CheatCraftSpeedMultiplier;
+    CraftingStationDatabase->ForeachRow<FCraftStationClassData>(TEXT("PIE craft station speed"),
+        [this](const FName& RowName, const FCraftStationClassData& Row)
+        {
+            CraftingStationSpeedMap.Add(RowName, Row.WorkSpeedMultiplier);
+        });
+}
+
+void AHideoutMaster::CraftingTick(float deltaTime, bool Simulation) {
+    TickPieCrafting(deltaTime, Simulation);
+}
+
+bool AHideoutMaster::TickPieCrafting(float DeltaTime, bool Simulation)
+{
+    if (!PieOrdinaryCraft::IsEnabled(this) || bPieCraftTickInProgress ||
+        !FMath::IsFinite(DeltaTime) || DeltaTime <= 0.0f)
+    {
+        return false;
+    }
+    const float Step = DeltaTime * CheatCraftSpeedMultiplier;
     if (!FMath::IsFinite(Step) || Step <= 0.0f)
     {
-        return;
+        return false;
     }
     const TArray<FGuid> Priority = CraftingQueryPriority;
     TSet<FGuid> VisitedStations;
     TGuardValue<bool> Guard(bPieCraftTickInProgress, true);
+    bool bProgressed = false;
     // Output and queue notifications can synchronously modify the map.
     for (const FGuid& Id : Priority)
     {
@@ -463,14 +570,67 @@ void AHideoutMaster::CraftingTick(float deltaTime, bool Simulation) {
         {
             continue;
         }
-        Item->CraftingTimer = FMath::Max(0.0f, Item->CraftingTimer - Step);
+        const float PreviousTimer = Item->CraftingTimer;
+        const int32 PreviousQuantity = Item->CraftingQuantity;
+        Item->CraftingTimer = FMath::Max(0.0f, PreviousTimer - Step);
         if (Item->CraftingTimer == 0.0f)
         {
             Item->CraftingTimer = 1.0f;
             TGuardValue<FGuid> Attempt(PieOutputAttempt, Id);
-            TryOutputCraft(Recipe, Id, Station, false);
+            TryOutputCraft(Recipe, Id, Station, Simulation);
+            Item = CraftingQuery.Find(Id);
+            if (Item && Item->CraftingQuantity == PreviousQuantity)
+            {
+                Item->CraftingTimer = 1.0f;
+            }
         }
+        bProgressed |= !Item || Item->CraftingTimer < PreviousTimer || Item->CraftingQuantity != PreviousQuantity;
     }
+    return TickPieMixing(Step) || bProgressed;
+}
+
+bool AHideoutMaster::TickPieMixing(float Step)
+{
+    bool bProgressed = false;
+    TArray<FGuid> QueryKeys;
+    MixingQuery.GetKeys(QueryKeys);
+    for (const FGuid& Key : QueryKeys)
+    {
+        FMixingQueryItem* Query = MixingQuery.Find(Key);
+        if (!Query || !DeployedEquipment.Contains(Query->CraftingStationGuid) || Query->TimerIntervals <= 0.0f ||
+            Query->BatchSizes <= 0.0f || Query->MixingGrams <= 0.0f ||
+            !FMath::IsFinite(Query->CraftingTimer) || !FMath::IsFinite(Query->MixingGrams))
+        {
+            continue;
+        }
+        const float NewTimer = FMath::Max(0.0f, Query->CraftingTimer - Step);
+        const double TimedBatches = FMath::CeilToDouble(static_cast<double>(NewTimer) / Query->TimerIntervals);
+        const double RemainingBatches = FMath::CeilToDouble(static_cast<double>(Query->MixingGrams) / Query->BatchSizes);
+        if (TimedBatches >= RemainingBatches)
+        {
+            bProgressed |= NewTimer != Query->CraftingTimer;
+            Query->CraftingTimer = NewTimer;
+            continue;
+        }
+
+        const float Batch = FMath::Min(Query->MixingGrams, Query->BatchSizes);
+        if (!CanStoreKnownMix(*this, Query->MixGuid, Batch))
+        {
+            continue;
+        }
+        const FGuid Mix = Query->MixGuid;
+        const FGuid Station = Query->CraftingStationGuid;
+        Query->CraftingTimer = NewTimer;
+        Query->MixingGrams -= Batch;
+        if (Query->MixingGrams <= 0.0f)
+        {
+            MixingQuery.Remove(Key);
+        }
+        OutputMixingBatch(Mix, Station, Batch);
+        MixingQueryChanged();
+        bProgressed = true;
+    }
+    return bProgressed;
 }
 
 
@@ -520,7 +680,8 @@ bool AHideoutMaster::CheckCanFitSubstance(FName SubstanceID, float SubstanceAmou
 }
 
 bool AHideoutMaster::CheckCanFitMix(FName MixGuid, float MixAmount) {
-    return false;
+    FGuid Parsed;
+    return FGuid::Parse(MixGuid.ToString(), Parsed) && CanStoreKnownMix(*this, Parsed, MixAmount);
 }
 
 bool AHideoutMaster::CanDeployEquipmentCount(const FName& EquipmentID, const int32& Quantity) {
@@ -535,6 +696,30 @@ bool AHideoutMaster::CanDeployEquipmentCount(const FName& EquipmentID, const int
 }
 
 void AHideoutMaster::CancelCraftingQuery(FGuid QueryGuid) {
+    if (!PieOrdinaryCraft::IsEnabled(this) || !QueryGuid.IsValid() || PieOutputAttempt == QueryGuid ||
+        PieCancellationInProgress.IsValid())
+    {
+        return;
+    }
+    TGuardValue<FGuid> Cancellation(PieCancellationInProgress, QueryGuid);
+    if (const FCraftingQueryItem* Query = CraftingQuery.Find(QueryGuid))
+    {
+        const FName Recipe = Query->CraftID;
+        const int32 Quantity = Query->CraftingQuantity;
+        if (Quantity > 0 && FindPieCraftRecipe(*this, Recipe))
+        {
+            ReturnCraftingContents(Recipe, Quantity);
+            CraftingQuery.Remove(QueryGuid);
+            CraftingQueryPriority.Remove(QueryGuid);
+            CraftingQueryChanged();
+        }
+        return;
+    }
+    if (MixingQuery.Contains(QueryGuid))
+    {
+        MixQueryCancelled(QueryGuid);
+        MixingQueryChanged();
+    }
 }
 
 void AHideoutMaster::AddSubstance(FName SubstanceID, float SubstanceAmount, bool SkipUpdate, float& Leftover) {
@@ -558,9 +743,36 @@ void AHideoutMaster::AddSubstance(FName SubstanceID, float SubstanceAmount, bool
 }
 
 void AHideoutMaster::AddMixingQueue(FMixingQueryItem MixQueryConfig) {
+    if (!PieOrdinaryCraft::IsEnabled(this) || !MixQueryConfig.MixGuid.IsValid() ||
+        !DeployedEquipment.Contains(MixQueryConfig.CraftingStationGuid) ||
+        !FMath::IsFinite(MixQueryConfig.CraftingTimer) || MixQueryConfig.CraftingTimer <= 0.0f ||
+        !FMath::IsFinite(MixQueryConfig.TimerIntervals) || MixQueryConfig.TimerIntervals <= 0.0f ||
+        !FMath::IsFinite(MixQueryConfig.BatchSizes) || MixQueryConfig.BatchSizes <= 0.0f ||
+        !FMath::IsFinite(MixQueryConfig.MixingGrams) || MixQueryConfig.MixingGrams <= 0.0f)
+    {
+        return;
+    }
+
+    const FGuid QueryGuid = MixQueryConfig.QueryGuid.IsValid() ? MixQueryConfig.QueryGuid : FGuid::NewGuid();
+    if (!MixingQuery.Contains(QueryGuid))
+    {
+        MixQueryConfig.QueryGuid = QueryGuid;
+        MixingQuery.Add(QueryGuid, MoveTemp(MixQueryConfig));
+        MixingQueryChanged();
+    }
 }
 
 void AHideoutMaster::AddMix(FGuid MixGuid, float MixAmount, bool SkipUpdate) {
+    if (MixAmount > 0.0f && CanStoreKnownMix(*this, MixGuid, MixAmount))
+    {
+        FStoredSubstanceData& Stock = StoredMixes.FindOrAdd(MixGuid);
+        Stock.MixGuid = MixGuid;
+        Stock.StoredAmount += MixAmount;
+        if (!SkipUpdate)
+        {
+            SubstanceStorageChanged();
+        }
+    }
 }
 
 FGuid AHideoutMaster::AddDeployedEquipment(FHideoutDeployedEqData EqData, FGuid GuidOverride, int32 Quantity) {
