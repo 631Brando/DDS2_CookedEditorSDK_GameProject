@@ -91,17 +91,95 @@ On stock UE both are absent: you get an empty Content Browser and unresolvable g
 reflected types to bind against — matching class names, properties, function signatures, and
 `UFUNCTION`/`UPROPERTY` metadata.
 
+Some C++ functionality in this SDK was reimplemented with AI assistance to support
+Play-in-Editor (PIE) testing. The pull requests document which behaviors were tested
+and under what conditions.
+
 **The implementations are not included.** Function bodies are stubs that return defined values
 and clear their out-params. The module compiles and links, and that is enough to give Blueprints
 a real API surface to work with, but calling into these classes from C++ yields empty or zero
 results — the actual behaviour lives in the shipped game binary at runtime.
 
-`InventoryComponent.cpp` carries a header comment spelling this out; it applies module-wide. The
-two exceptions, which are original code rather than stubs, are:
+`InventoryComponent.cpp` documents the scope of the stubs. The SDK also contains original helpers:
 
 - `AppendDatatableHelper::AppendDataTables` — the DataTable merge helper mods use.
 - `PlayerCharacterMaster::Tick` — restores basic mouse-look in PIE by polling raw mouse delta off
   the controller, so testing does not depend on the game's Enhanced Input setup being wired up.
+- `-DDS2PIEInventoryTransfers` — enables ordinary whole-stack transfers, container stock
+  and inventory weight in authoritative standalone PIE.
+- `-DDS2PIEOrdinaryCraft` — enables ordinary hideout crafting and storage checks.
+- `-DDS2PIEPlayerEquipment` — enables ordinary clothing changes and quickslot checks.
+- `-DDS2PIEOrdinaryStackSplits` — enables partial transfers through the inventory split dialog.
+
+With `-DDS2PIEInventoryTransfers -DDS2PIEPlayerEquipment`, press **I** in standalone
+PIE to open the original character screen. On the tested starting outfit it showed
+four ordinary inventory cells, one concealed cell and six clothing slots. With
+`-DDS2PIEOrdinaryCraft` also enabled, the same screen showed the recorded substance
+and its mass inside an owned hideout. The visibility test prepared the stock through
+the hideout's AddSubstance function. The quickbar test seeded two single-use items in slot 1
+and pressed the ordinary **1** key twice.
+
+To test ordinary stack splitting, launch standalone PIE with both
+`-DDS2PIEInventoryTransfers` and `-DDS2PIEOrdinaryStackSplits`. Drag a stack with the
+right mouse button to an empty ordinary slot, choose a quantity, and confirm in the
+game's inventory dialog. This also supports compatible occupied slots when the whole
+requested quantity fits. The original inventory Blueprint submits the move, and the
+SDK updates the source and destination before refreshing either grid.
+
+### Ordinary hideout crafting in PIE
+
+Start an isolated editor session with both `-DDS2PIEInventoryTransfers` and
+`-DDS2PIEOrdinaryCraft`. This enables ordinary stock counting and debits, free-slot
+and stack-space reads, hideout storage accounting, and the live crafting queue in
+authoritative standalone PIE. The station's existing Blueprint checks the output
+bin, retries when it is full, and acknowledges each completed lot.
+
+Use a disposable test profile with a known deterministic recipe that produces one
+ordinary item type, such as the DIY Table recipe `C-STASH-FOOD`. The native queue
+also accepts known pure substances from hideout storage as inputs to recipes with
+one ordinary item output. The DIY recipe `P-GAS-M` uses this route. Substance
+outputs, random outputs, waste, and additional feature and equipment requirements
+are outside the supported recipe scope. The cooked craft request checks this scope
+before debiting ingredients. Cancellation, time
+catch-up, save/load, multiplayer and Shipping behavior are outside this test path.
+
+## Which game build this matches
+
+This branch of `Source/` and `Plugins/` matches **Steam build 27074167** (2026-12-03), the update that moved
+the `community_ui_overhaul` "new UI" content to the public branch. It was regenerated from UE4SS v3.0.1 UHT
+header dumps: first of beta build 26966570, then brought up to beta build 27030011 and to 27074167 from a dump of
+each. 27074167 adds one class (`UPadGlyphRichTextDecorator`) and reorders `ACustomBody`'s attachments; its
+engine-side layouts are identical to 27030011's, so the same engine works. Each game update can change the
+game's classes; if the editor crashes opening Isla Sombra after Steam updates the game, the stub needs the same
+refresh.
+
+- **It needs the matching engine.** The beta was built on a modified UE 5.3.2: `FRichImageRow` has a second
+  brush, `URichTextBlockImageDecorator` an `ImageSetXSX` table, `USkinnedMeshComponent` an extra flag in the
+  middle of the class, and `APlayerController`/`UUserWidget` a `PassRenderTarget` event. Cooked data is read
+  by property position, so an editor without those crashes opening Isla Sombra. They are in the cooked-editor
+  engine release that accompanies this change (`MIF_COOKED_EDITOR_CHANGES.md` section 8 in the engine repo).
+- **What changed here:** 39 new headers under `Source/` (27 classes, 5 structs, 3 enums, 4 delegate
+  signatures: the new UI's action bar, input glyphs, CommonGame-based game instance/local player/UI manager,
+  session and DLC subsystems), two old session-invite delegate headers removed, four changed layouts
+  (`FGameDlcEntry`, `UInventoryComponent`, `FAccountHistoryItem`, `UOnlinePlatformHelperSubsystem`), NPC and
+  player meshes are now `USkeletalMeshComponentBudgeted`, and three new layout-stub plugins under `Plugins/` -
+  `CommonGame`, `CommonUser`, `ModularGameplayActors` - for Lyra modules the game ships and the engine does not.
+
+### Getting the right SDK for your game branch
+
+This README sits on both branches of this repo, so check which one you have:
+
+- **Public Steam branch** (the default): use `main` of this repo and the latest engine release
+  (`BrandoCookedEditor-UE5.3.2`). The installer does this unless it detects a beta. **Since build 27074167
+  (2026-12-03) the public branch carries the new-UI content**, so until `main` and the installer catch up, a
+  public-branch game needs this branch and the beta engine below; `main` matches the pre-update build.
+- **`community_ui_overhaul` beta**: use the `community_ui_overhaul` branch of this repo and the engine
+  built from `BrandoCookedEditor-UE5.3.2-beta-community-ui-overhaul`, published as a GitHub *pre-release*
+  so it is never the "latest" release public users get. Installer v1.2.2 and later read the game's Steam
+  branch and fill a **new** SDK folder from both; it never converts an SDK you already have:
+  `Setup-DDS2SDK.bat -Console -SdkRoot D:\DDS2SDK-beta -PullSdk`.
+- After switching game builds, run the installer with `-ForceAssetRegistry` so the Content Browser lists the
+  build you have.
 
 ---
 

@@ -110,6 +110,8 @@ public:
     
     UCartelManagerComponent(const FObjectInitializer& ObjectInitializer);
 
+    virtual void RegisterComponentTickFunctions(bool bRegister) override;
+
     UFUNCTION(BlueprintCallable)
     bool UnlockNewCartelPet(FName PetID);
     

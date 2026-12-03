@@ -39,6 +39,9 @@ public:
     
     UFUNCTION(BlueprintCallable)
     void AddFactorDose(FName FactorStatusID, float Dose);
-    
+
+private:
+    void BeginPlay() override;
+    void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 };
 
