@@ -103,6 +103,44 @@ two exceptions, which are original code rather than stubs, are:
 - `PlayerCharacterMaster::Tick` — restores basic mouse-look in PIE by polling raw mouse delta off
   the controller, so testing does not depend on the game's Enhanced Input setup being wired up.
 
+## Which game build this matches
+
+This branch of `Source/` and `Plugins/` matches **Steam build 27074167** (2026-12-03), the update that moved
+the `community_ui_overhaul` "new UI" content to the public branch. It was regenerated from UE4SS v3.0.1 UHT
+header dumps: first of beta build 26966570, then brought up to beta build 27030011 and to 27074167 from a dump of
+each. 27074167 adds one class (`UPadGlyphRichTextDecorator`) and reorders `ACustomBody`'s attachments; its
+engine-side layouts are identical to 27030011's, so the same engine works. Each game update can change the
+game's classes; if the editor crashes opening Isla Sombra after Steam updates the game, the stub needs the same
+refresh.
+
+- **It needs the matching engine.** The beta was built on a modified UE 5.3.2: `FRichImageRow` has a second
+  brush, `URichTextBlockImageDecorator` an `ImageSetXSX` table, `USkinnedMeshComponent` an extra flag in the
+  middle of the class, and `APlayerController`/`UUserWidget` a `PassRenderTarget` event. Cooked data is read
+  by property position, so an editor without those crashes opening Isla Sombra. They are in the cooked-editor
+  engine release that accompanies this change (`MIF_COOKED_EDITOR_CHANGES.md` section 8 in the engine repo).
+- **What changed here:** 39 new headers under `Source/` (27 classes, 5 structs, 3 enums, 4 delegate
+  signatures: the new UI's action bar, input glyphs, CommonGame-based game instance/local player/UI manager,
+  session and DLC subsystems), two old session-invite delegate headers removed, four changed layouts
+  (`FGameDlcEntry`, `UInventoryComponent`, `FAccountHistoryItem`, `UOnlinePlatformHelperSubsystem`), NPC and
+  player meshes are now `USkeletalMeshComponentBudgeted`, and three new layout-stub plugins under `Plugins/` -
+  `CommonGame`, `CommonUser`, `ModularGameplayActors` - for Lyra modules the game ships and the engine does not.
+
+### Getting the right SDK for your game branch
+
+This README sits on both branches of this repo, so check which one you have:
+
+- **Public Steam branch** (the default): use `main` of this repo and the latest engine release
+  (`BrandoCookedEditor-UE5.3.2`). The installer does this unless it detects a beta. **Since build 27074167
+  (2026-12-03) the public branch carries the new-UI content**, so until `main` and the installer catch up, a
+  public-branch game needs this branch and the beta engine below; `main` matches the pre-update build.
+- **`community_ui_overhaul` beta**: use the `community_ui_overhaul` branch of this repo and the engine
+  built from `BrandoCookedEditor-UE5.3.2-beta-community-ui-overhaul`, published as a GitHub *pre-release*
+  so it is never the "latest" release public users get. Installer v1.2.2 and later read the game's Steam
+  branch and fill a **new** SDK folder from both; it never converts an SDK you already have:
+  `Setup-DDS2SDK.bat -Console -SdkRoot D:\DDS2SDK-beta -PullSdk`.
+- After switching game builds, run the installer with `-ForceAssetRegistry` so the Content Browser lists the
+  build you have.
+
 ---
 
 ## Making a mod

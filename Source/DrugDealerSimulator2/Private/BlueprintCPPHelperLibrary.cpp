@@ -3,12 +3,20 @@
 UBlueprintCPPHelperLibrary::UBlueprintCPPHelperLibrary() {
 }
 
+FString UBlueprintCPPHelperLibrary::UniqueNetIdReplToString(const FUniqueNetIdRepl& UniqueNetId) {
+    return TEXT("");
+}
+
 TArray<FSaleCalendarData> UBlueprintCPPHelperLibrary::SortSaleCalendarData(const TArray<FSaleCalendarData>& SaleCalendar, FSortSaleCalendarDataPredicate Predicate) {
     return TArray<FSaleCalendarData>();
 }
 
 bool UBlueprintCPPHelperLibrary::SaveArrayToFile(const TArray<FString>& StringArray, const FString& Filename) {
     return false;
+}
+
+TArray<FString> UBlueprintCPPHelperLibrary::RemoveLegacySaveDuplicates(const TArray<FString>& Paths) {
+    return TArray<FString>();
 }
 
 TArray<FString> UBlueprintCPPHelperLibrary::ReadPathFolders(const FString& DirectoryPath) {
@@ -25,6 +33,18 @@ FDdsSessionPropertyKeyPair UBlueprintCPPHelperLibrary::MakeDdsLiteralSessionProp
 
 bool UBlueprintCPPHelperLibrary::IsWithEditor() {
     return false;
+}
+
+bool UBlueprintCPPHelperLibrary::IsValidUniqueNetIdRepl(const FUniqueNetIdRepl& UniqueNetId) {
+    return false;
+}
+
+FText UBlueprintCPPHelperLibrary::GetTextFromStringTable(FName TableId, const FString& Key) {
+    return FText::GetEmpty();
+}
+
+FName UBlueprintCPPHelperLibrary::GetKeyFName(const FKey& Key) {
+    return NAME_None;
 }
 
 FString UBlueprintCPPHelperLibrary::GetGPUBrandName() {
@@ -45,6 +65,14 @@ FString UBlueprintCPPHelperLibrary::EncodeSessionPassword(FText Password) {
 
 TArray<uint8> UBlueprintCPPHelperLibrary::ConvertColorsToBytes(TArray<FColor> Colors, int32 Size) {
     return TArray<uint8>();
+}
+
+FBPUniqueNetId UBlueprintCPPHelperLibrary::Conv_UniqueNetIdReplToBPUniqueNetId(const FUniqueNetIdRepl& UniqueNetId) {
+    return FBPUniqueNetId{};
+}
+
+FUniqueNetIdRepl UBlueprintCPPHelperLibrary::Conv_BPUniqueNetIdToUniqueNetIdRepl(const FBPUniqueNetId& BPUniqueNetId) {
+    return FUniqueNetIdRepl{};
 }
 
 int32 UBlueprintCPPHelperLibrary::CompareFText(const FText& A, const FText& B) {

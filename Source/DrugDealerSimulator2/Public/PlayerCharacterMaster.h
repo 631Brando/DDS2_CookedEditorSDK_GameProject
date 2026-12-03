@@ -1,10 +1,14 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "UObject/NoExportTypes.h"
-#include "GameFramework/Character.h"
+#include "UObject/NoExportTypes.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=CoreUObject -ObjectName=Color -FallbackName=Color
+#include "UObject/NoExportTypes.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=CoreUObject -ObjectName=Guid -FallbackName=Guid
+#include "GameFramework/Character.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=Engine -ObjectName=Character -FallbackName=Character
+#include "InventoryGridData.h"
 #include "PlayerCharacterMaster.generated.h"
 
+class UInventoryComponent;
 class UTexture2D;
+class UUserWidget;
 
 UCLASS(Blueprintable)
 class DRUGDEALERSIMULATOR2_API APlayerCharacterMaster : public ACharacter {
@@ -13,10 +17,43 @@ public:
     APlayerCharacterMaster(const FObjectInitializer& ObjectInitializer);
 
     UFUNCTION(BlueprintCallable)
+    static bool TrySwapOntoStack(UUserWidget* Context, FName SourceType, FName DraggedSlotID, FInventoryGridData Dragged, UInventoryComponent* DraggedFrom, UInventoryComponent* TargetInventory, FInventoryGridData Target);
+    
+    UFUNCTION(BlueprintCallable)
+    static bool TrySwapOntoSlot(UUserWidget* Context, FName SlotID, FName SourceType, FInventoryGridData Dragged, UInventoryComponent* DraggedFrom, bool bOldToCollection);
+    
+protected:
+    UFUNCTION(BlueprintCallable, Reliable, Server)
+    void ServerSwapWithSlot(FName SlotID, UInventoryComponent* StackInventory, FGuid StackGuid, bool bOldToCollection);
+    
+    UFUNCTION(BlueprintCallable, Reliable, Server)
+    void ServerSwapStacks(UInventoryComponent* InventoryA, FGuid StackA, UInventoryComponent* InventoryB, FGuid StackB);
+    
+    UFUNCTION(BlueprintCallable, Reliable, Server)
+    void ServerSwapSlotWithCollection(FName SlotID, FGuid CollectionGuid);
+    
+    UFUNCTION(BlueprintCallable, Reliable, Server)
+    void ServerSwapCollectionWithStack(FGuid CollectionGuid, UInventoryComponent* StackInventory, FGuid StackGuid);
+    
+public:
+    UFUNCTION(BlueprintCallable)
+    void RequestSwapWithSlot(FName SlotID, UInventoryComponent* StackInventory, FGuid StackGuid, bool bOldToCollection);
+    
+    UFUNCTION(BlueprintCallable)
+    void RequestSwapStacks(UInventoryComponent* InventoryA, FGuid StackA, UInventoryComponent* InventoryB, FGuid StackB);
+    
+    UFUNCTION(BlueprintCallable)
+    void RequestSwapSlotWithCollection(FName SlotID, FGuid CollectionGuid);
+    
+    UFUNCTION(BlueprintCallable)
+    void RequestSwapCollectionWithStack(FGuid CollectionGuid, UInventoryComponent* StackInventory, FGuid StackGuid);
+    
+    UFUNCTION(BlueprintCallable)
     static UTexture2D* CreateTextureFromBuffer(const TArray<uint8>& Buffer, int32 Width, int32 Height);
     
     UFUNCTION(BlueprintCallable)
     TArray<uint8> ConvertColorsToBytes(TArray<FColor> Colors, int32 Size);
+    
 
     virtual void Tick(float DeltaSeconds) override;
 

@@ -31,6 +31,7 @@ UInventoryComponent::UInventoryComponent(const FObjectInitializer& ObjectInitial
     this->UsesClothes = false;
     this->UnboundSize = false;
     this->ClothesSlotDT = NULL;
+    this->SpecialSlotsDT = NULL;
     this->ItemDatabase = NULL;
     this->ConfigDatabase = NULL;
     this->PropertyDatabase = NULL;
@@ -320,3 +321,49 @@ bool UInventoryComponent::HasInventorySpaceForTransaction(FName ItemId, int32 It
     return false;
 }
 
+// --- Added for the community_ui_overhaul beta (Steam build 26966570): functions the beta declares that
+// this file did not define yet. Signature-only stubs generated from the UE4SS UHT dump.
+
+bool UInventoryComponent::SwapStacksWith(UInventoryComponent* Other, FGuid MyStack, FGuid OtherStack) {
+    return false;
+}
+
+bool UInventoryComponent::ReplaceStack(FGuid StackGuid, FInventoryObjectData NewData) {
+    return false;
+}
+
+bool UInventoryComponent::ReplaceSlotItem(FName SlotID, FInventoryObjectData NewItem, FInventoryObjectData& OutOld) {
+    return false;
+}
+
+bool UInventoryComponent::ItemFitsSpecialSlot(FName ItemId, FName SlotID) const {
+    return false;
+}
+
+bool UInventoryComponent::IsKeyItem(FName ItemId) const {
+    return false;
+}
+
+bool UInventoryComponent::IsClothingPiece(FInventoryObjectData Item) const {
+    return false;
+}
+
+bool UInventoryComponent::IsClothesSlot(FName SlotID) const {
+    return false;
+}
+
+bool UInventoryComponent::ClothFitsSlot(FName ItemId, FName SlotID) const {
+    return false;
+}
+
+bool UInventoryComponent::CanSwapStacks(const UInventoryComponent* From, FInventoryObjectData Dragged, FInventoryObjectData Target) const {
+    return false;
+}
+
+bool UInventoryComponent::CanStackOnto(FInventoryObjectData Dragged, FInventoryObjectData Target) {
+    return false;
+}
+
+bool UInventoryComponent::AcceptsItem(FName ItemId) const {
+    return false;
+}
