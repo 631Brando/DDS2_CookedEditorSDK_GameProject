@@ -6,16 +6,14 @@ USTRUCT(BlueprintType)
 struct FDdsSessionPropertyKeyPair {
     GENERATED_BODY()
 public:
-    UPROPERTY(Transient)
+    // Native-only: the live build (27074167) reflects no properties on this struct, so these stay
+    // out of the reflected layout cooked data is read against. Only CreateDdsSession reads them.
     FName Key;
 
-    UPROPERTY(Transient)
     FString StringValue;
 
-    UPROPERTY(Transient)
     int32 IntValue = 0;
 
-    UPROPERTY(Transient)
     bool bIsInt = false;
 
     DRUGDEALERSIMULATOR2_API FDdsSessionPropertyKeyPair();
