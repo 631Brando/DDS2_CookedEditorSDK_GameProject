@@ -104,6 +104,10 @@ public:
     
     UFUNCTION(BlueprintCallable)
     bool SwapStacksWith(UInventoryComponent* Other, FGuid MyStack, FGuid OtherStack);
+
+    bool SwapStackWithClothesSlot(FName SlotID, UInventoryComponent* Source, FGuid SourceGuid);
+    bool SwapCollectionCloth(FName SlotID, class UCartelManagerComponent& Cartel, FGuid CollectionGuid);
+    bool SwapCollectionClothWithStack(class UCartelManagerComponent& Cartel, FGuid CollectionGuid, FGuid StackGuid);
     
     UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
     void SpecialSlotsUpdated();

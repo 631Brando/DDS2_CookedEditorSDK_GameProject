@@ -1,10 +1,11 @@
 #include "ActionBarContext.h"
+#include "PieActionBar.h"
 
 UActionBarContext::UActionBarContext() {
 }
 
 TArray<UActionBarActionData*> UActionBarContext::GetActions() const {
-    return TArray<UActionBarActionData*>();
+    return PieActionBar::IsRequested() ? Actions : TArray<UActionBarActionData*>();
 }
 
 

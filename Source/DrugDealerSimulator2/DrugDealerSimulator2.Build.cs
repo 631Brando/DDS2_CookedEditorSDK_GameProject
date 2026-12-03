@@ -33,6 +33,7 @@ public class DrugDealerSimulator2 : ModuleRules {
             "Slate",
         });
         PrivateDependencyModuleNames.AddRange(new string[] {
+            "ApplicationCore",
             "AssetRegistry",
             "NavigationSystem",
             "Projects",

@@ -1,4 +1,5 @@
 #include "ActionBarActionData.h"
+#include "PieActionBar.h"
 
 UActionBarActionData::UActionBarActionData() {
     this->InputAction = NULL;
@@ -8,31 +9,37 @@ UActionBarActionData::UActionBarActionData() {
 }
 
 bool UActionBarActionData::HasInputHintOverrideForDevice(EActionBarInputDeviceType DeviceType) const {
-    return false;
+    return PieActionBar::IsRequested() && DeviceInputHintOverrides.ContainsByPredicate(
+        [DeviceType](const FActionBarDeviceInputHintOverride& Override) { return Override.DeviceType == DeviceType; });
 }
 
 bool UActionBarActionData::HasInputHintOverride() const {
-    return false;
+    return PieActionBar::IsRequested() && !DefaultInputHintOverride.IsEmpty();
 }
 
 int32 UActionBarActionData::GetPriority() const {
-    return 0;
+    return PieActionBar::IsRequested() ? Priority : 0;
 }
 
 TArray<FActionBarInputHintToken> UActionBarActionData::GetInputHintOverrideForDevice(EActionBarInputDeviceType DeviceType) const {
-    return TArray<FActionBarInputHintToken>();
+    if (PieActionBar::IsRequested()) {
+        const FActionBarDeviceInputHintOverride* Override = DeviceInputHintOverrides.FindByPredicate(
+            [DeviceType](const FActionBarDeviceInputHintOverride& Entry) { return Entry.DeviceType == DeviceType; });
+        if (Override) return Override->Tokens;
+    }
+    return {};
 }
 
 TArray<FActionBarInputHintToken> UActionBarActionData::GetInputHintOverride() const {
-    return TArray<FActionBarInputHintToken>();
+    return PieActionBar::IsRequested() ? DefaultInputHintOverride : TArray<FActionBarInputHintToken>();
 }
 
 UInputAction* UActionBarActionData::GetInputAction() const {
-    return NULL;
+    return PieActionBar::IsRequested() ? InputAction : nullptr;
 }
 
 FText UActionBarActionData::GetDisplayName() const {
-    return FText::GetEmpty();
+    return PieActionBar::IsRequested() ? DisplayName : FText::GetEmpty();
 }
 
 

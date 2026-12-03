@@ -30,6 +30,11 @@ public:
 
     UFUNCTION(BlueprintCallable)
     void SetEntriesPerRow(int32 InEntriesPerRow);
-    
+
+protected:
+    virtual TSharedRef<STableViewBase> RebuildListWidget() override;
+
+private:
+    bool bUsesPieColumns = false;
 };
 

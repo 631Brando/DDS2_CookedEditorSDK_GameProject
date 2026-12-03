@@ -8,6 +8,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "GameFramework/PlayerController.h"
+#include "UObject/Stack.h"
 #include "UObject/UnrealType.h"
 #endif
 
@@ -1411,6 +1412,23 @@ void UCartelManagerComponent::AddClothToCollection(FInventoryObjectData ClothDat
     {
         return;
     }
+#if WITH_EDITOR
+    // The wardrobe deposit Blueprint holds the source payload for its grid
+    // debit. Assign a separate identity to the new collection entry.
+    const FFrame* Frame = FFrame::GetThreadLocalTopStackFrame();
+    const auto* Pawn = Frame ? Cast<APawn>(Frame->Object) : nullptr;
+    if (Pawn && Pawn->IsLocallyControlled() && Pawn->GetWorld() == GetWorld() && Frame->Node &&
+        Frame->Node->GetFName() == TEXT("ExecuteUbergraph_BP_PlayerCharacter"))
+    {
+        const auto* SourceProperty = FindFProperty<FStructProperty>(Pawn->GetClass(), TEXT("MemCollectionCloth"));
+        const auto* Source = SourceProperty && SourceProperty->Struct == FInventoryObjectData::StaticStruct()
+            ? SourceProperty->ContainerPtrToValuePtr<FInventoryObjectData>(Pawn) : nullptr;
+        if (Source && Source->StackGuid == ClothData.StackGuid && Source->ItemId == ClothData.ItemId)
+        {
+            ClothData.StackGuid = FGuid::NewGuid();
+        }
+    }
+#endif
     const FGuid ClothGuid = ClothData.StackGuid;
     ClothesCollectionCartel.Add(ClothGuid, MoveTemp(ClothData));
     if (!PrivatePlayerID.IsEmpty())

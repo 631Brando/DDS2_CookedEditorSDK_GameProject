@@ -2,10 +2,13 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "ImageUtils.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/Parse.h"
 #include "Misc/SecureHash.h"
+#include "PieActionBar.h"
 #include "PieOrdinaryCraft.h"
 
 UBlueprintCPPHelperLibrary::UBlueprintCPPHelperLibrary() {
@@ -46,7 +49,30 @@ bool UBlueprintCPPHelperLibrary::SaveArrayToFile(const TArray<FString>& StringAr
 }
 
 TArray<FString> UBlueprintCPPHelperLibrary::RemoveLegacySaveDuplicates(const TArray<FString>& Paths) {
-    return TArray<FString>();
+    if (!PieOrdinaryCraft::IsRequested())
+    {
+        return {};
+    }
+    TSet<FString> CurrentSaves;
+    for (const FString& Path : Paths)
+    {
+        if (FPaths::GetExtension(Path).Equals(TEXT("sav"), ESearchCase::IgnoreCase))
+        {
+            CurrentSaves.Add(FPaths::GetBaseFilename(Path, false));
+        }
+    }
+
+    TArray<FString> Filtered;
+    Filtered.Reserve(Paths.Num());
+    for (const FString& Path : Paths)
+    {
+        if (!FPaths::GetExtension(Path).Equals(TEXT("save"), ESearchCase::IgnoreCase) ||
+            !CurrentSaves.Contains(FPaths::GetBaseFilename(Path, false)))
+        {
+            Filtered.Add(Path);
+        }
+    }
+    return Filtered;
 }
 
 TArray<FString> UBlueprintCPPHelperLibrary::ReadPathFolders(const FString& DirectoryPath) {
@@ -91,14 +117,24 @@ bool UBlueprintCPPHelperLibrary::IsWithEditor() {
 }
 
 bool UBlueprintCPPHelperLibrary::IsValidUniqueNetIdRepl(const FUniqueNetIdRepl& UniqueNetId) {
-    return false;
+    return PieOrdinaryCraft::IsRequested() && UniqueNetId.IsValid();
 }
 
 FText UBlueprintCPPHelperLibrary::GetTextFromStringTable(FName TableId, const FString& Key) {
-    return FText::GetEmpty();
+    if ((!PieOrdinaryCraft::IsRequested() && !PieActionBar::IsRequested()) || TableId.IsNone() || Key.IsEmpty()) {
+        return FText::GetEmpty();
+    }
+    return FText::FromStringTable(TableId, Key);
 }
 
 FName UBlueprintCPPHelperLibrary::GetKeyFName(const FKey& Key) {
+#if WITH_EDITOR
+    static const bool bEnable = FParse::Param(FCommandLine::Get(), TEXT("DDS2PIEActionBar"));
+    if (bEnable)
+    {
+        return Key.GetFName();
+    }
+#endif
     return NAME_None;
 }
 
@@ -156,11 +192,18 @@ TArray<uint8> UBlueprintCPPHelperLibrary::ConvertColorsToBytes(TArray<FColor> Co
 }
 
 FBPUniqueNetId UBlueprintCPPHelperLibrary::Conv_UniqueNetIdReplToBPUniqueNetId(const FUniqueNetIdRepl& UniqueNetId) {
-    return FBPUniqueNetId{};
+    FBPUniqueNetId Result;
+    if (PieOrdinaryCraft::IsRequested() && UniqueNetId.IsV1() && UniqueNetId.IsValid()) {
+        Result.SetUniqueNetId(UniqueNetId.GetV1Unsafe());
+    }
+    return Result;
 }
 
 FUniqueNetIdRepl UBlueprintCPPHelperLibrary::Conv_BPUniqueNetIdToUniqueNetIdRepl(const FBPUniqueNetId& BPUniqueNetId) {
-    return FUniqueNetIdRepl{};
+    if (!PieOrdinaryCraft::IsRequested()) return {};
+
+    const FUniqueNetId* Id = BPUniqueNetId.GetUniqueNetId();
+    return Id && Id->IsValid() && Id->DoesSharedInstanceExist() ? FUniqueNetIdRepl(Id->AsShared()) : FUniqueNetIdRepl();
 }
 
 int32 UBlueprintCPPHelperLibrary::CompareFText(const FText& A, const FText& B) {

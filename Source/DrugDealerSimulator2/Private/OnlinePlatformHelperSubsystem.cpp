@@ -1,7 +1,11 @@
 #include "OnlinePlatformHelperSubsystem.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformMisc.h"
+#include "Interfaces/OnlineExternalUIInterface.h"
 #include "Interfaces/OnlineIdentityInterface.h"
 #include "Interfaces/OnlineSessionInterface.h"
 #include "Misc/CommandLine.h"
@@ -11,6 +15,7 @@
 #include "OnlineSubsystemNames.h"
 #include "OnlineSubsystemUtils.h"
 #include "PieOrdinaryCraft.h"
+#include "TimerManager.h"
 
 namespace
 {
@@ -36,6 +41,17 @@ bool IsSessionBrowserRequested()
 {
     return PieOrdinaryCraft::IsRequested() && (IsLanBrowserRequested() ||
         FParse::Param(FCommandLine::Get(), TEXT("DDS2PIESteamPlatform")));
+}
+
+IOnlineSubsystem* GetPieSteamSubsystem(const UWorld* World)
+{
+    if (!PieOrdinaryCraft::IsRequested() || !World || World->WorldType != EWorldType::PIE ||
+        !FParse::Param(FCommandLine::Get(), TEXT("DDS2PIESteamPlatform")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("NoSteam")))
+    {
+        return nullptr;
+    }
+    return IOnlineSubsystem::DoesInstanceExist(STEAM_SUBSYSTEM) ? IOnlineSubsystem::Get(STEAM_SUBSYSTEM) : nullptr;
 }
 
 IOnlineSessionPtr GetPieBrowseSessions(UGameInstance* Instance)
@@ -68,6 +84,10 @@ UOnlinePlatformHelperSubsystem::UOnlinePlatformHelperSubsystem() {
 
 void UOnlinePlatformHelperSubsystem::Deinitialize()
 {
+    if (UGameInstance* Instance = GetGameInstance())
+    {
+        Instance->GetTimerManager().ClearTimer(LoginCheckTimer);
+    }
     if (BrowseSessions && SearchCompleteHandle.IsValid())
     {
         BrowseSessions->ClearOnFindSessionsCompleteDelegate_Handle(SearchCompleteHandle);
@@ -261,22 +281,129 @@ void UOnlinePlatformHelperSubsystem::AttemptAutoLogin() {
     }
 }
 
-// Declared by the live build (27074167 UHT dump); stubbed like the rest of the dump-shaped API.
 void UOnlinePlatformHelperSubsystem::ShowProfileUI(UObject* WorldContextObject, const FUniqueNetIdRepl& Requestor, const FUniqueNetIdRepl& Requestee) {
+    const UWorld* World = GEngine
+        ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+    const IOnlineSubsystem* Steam = GetPieSteamSubsystem(World);
+    const IOnlineExternalUIPtr ExternalUI = Steam ? Steam->GetExternalUIInterface() : nullptr;
+    if (ExternalUI && Requestor.IsValid() && Requestee.IsValid() &&
+        Requestor->GetType() == STEAM_SUBSYSTEM && Requestee->GetType() == STEAM_SUBSYSTEM)
+    {
+        ExternalUI->ShowProfileUI(*Requestor, *Requestee);
+    }
 }
 
 void UOnlinePlatformHelperSubsystem::SetUsingMultiplayerFeatures(bool bUsingMP) {
+    UGameInstance* Instance = GetGameInstance();
+    UWorld* World = Instance ? Instance->GetWorld() : nullptr;
+    if (!World)
+    {
+        return;
+    }
+    if (!bUsingMP)
+    {
+        Instance->GetTimerManager().ClearTimer(LoginCheckTimer);
+    }
+    IOnlineSubsystem* Steam = GetPieSteamSubsystem(World);
+    const IOnlineIdentityPtr Identity = Steam ? Steam->GetIdentityInterface() : nullptr;
+    const FUniqueNetIdPtr User = Identity ? Identity->GetUniquePlayerId(0) : nullptr;
+    if (!User.IsValid() || !User->IsValid())
+    {
+        return;
+    }
+    Steam->SetUsingMultiplayerFeatures(*User, bUsingMP);
+    if (bUsingMP)
+    {
+        Instance->GetTimerManager().SetTimer(LoginCheckTimer, this, &UOnlinePlatformHelperSubsystem::CheckUserLoggedIn, 5.0f, true);
+    }
 }
 
 void UOnlinePlatformHelperSubsystem::PsSubscriptionCheck() {
 }
 
 bool UOnlinePlatformHelperSubsystem::IsConnectedToNetwork() {
-    return false;
+    return PieOrdinaryCraft::IsRequested() &&
+        FPlatformMisc::GetNetworkConnectionStatus() == ENetworkConnectionStatus::Connected;
 }
 
 void UOnlinePlatformHelperSubsystem::GetSessionState(UObject* WorldContextObject, EDdsOnlineSessionState& SessionState) {
+    SessionState = EDdsOnlineSessionState::NoSession;
+    UWorld* World = GEngine
+        ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+    UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+    IOnlineSessionPtr Sessions = GetPieBrowseSessions(GameInstance);
+    if (!Sessions)
+    {
+        Sessions = GetPieOfflineSessions(GameInstance);
+    }
+    if (!Sessions)
+    {
+        return;
+    }
+    switch (Sessions->GetSessionState(NAME_GameSession))
+    {
+    case EOnlineSessionState::Creating:   SessionState = EDdsOnlineSessionState::Creating; break;
+    case EOnlineSessionState::Pending:    SessionState = EDdsOnlineSessionState::Pending; break;
+    case EOnlineSessionState::Starting:   SessionState = EDdsOnlineSessionState::Starting; break;
+    case EOnlineSessionState::InProgress: SessionState = EDdsOnlineSessionState::InProgress; break;
+    case EOnlineSessionState::Ending:     SessionState = EDdsOnlineSessionState::Ending; break;
+    case EOnlineSessionState::Ended:      SessionState = EDdsOnlineSessionState::Ended; break;
+    case EOnlineSessionState::Destroying: SessionState = EDdsOnlineSessionState::Destroying; break;
+    default: break;
+    }
 }
 
 void UOnlinePlatformHelperSubsystem::CheckUserLoggedIn() {
+    UGameInstance* Instance = GetGameInstance();
+    const UWorld* World = Instance ? Instance->GetWorld() : nullptr;
+    const IOnlineSubsystem* Steam = GetPieSteamSubsystem(World);
+    if (!Steam)
+    {
+        return;
+    }
+    const IOnlineIdentityPtr Identity = Steam->GetIdentityInterface();
+    const FUniqueNetIdPtr User = Identity ? Identity->GetUniquePlayerId(0) : nullptr;
+    if (IsConnectedToNetwork() && User.IsValid() && User->IsValid() &&
+        Identity->GetLoginStatus(*User) == ELoginStatus::LoggedIn)
+    {
+        return;
+    }
+    SetUsingMultiplayerFeatures(false);
+    Instance->ReturnToMainMenu();
 }
+
+#if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+namespace
+{
+void ProbeSteamSession(const TArray<FString>& Args, UWorld* World)
+{
+    if (Args.Num() != 1 || !FParse::Param(FCommandLine::Get(), TEXT("DDS2PIESteamSessionWitness")))
+    {
+        return;
+    }
+    const IOnlineSubsystem* Steam = GetPieSteamSubsystem(World);
+    const IOnlineIdentityPtr Identity = Steam ? Steam->GetIdentityInterface() : nullptr;
+    const FUniqueNetIdPtr User = Identity ? Identity->GetUniquePlayerId(0) : nullptr;
+    if (!User.IsValid() || !User->IsValid() || Identity->GetLoginStatus(*User) != ELoginStatus::LoggedIn ||
+        !UOnlinePlatformHelperSubsystem::IsConnectedToNetwork())
+    {
+        UE_LOG(LogTemp, Display, TEXT("DDS2_STEAM_SESSION BLOCKED: no connected Steam identity"));
+        return;
+    }
+    UGameInstance* Instance = World->GetGameInstance();
+    auto* Helper = Instance->GetSubsystem<UOnlinePlatformHelperSubsystem>();
+    if (!Helper)
+    {
+        return;
+    }
+    const bool bStart = Args[0] == TEXT("start");
+    Helper->SetUsingMultiplayerFeatures(bStart);
+    UE_LOG(LogTemp, Display, TEXT("DDS2_STEAM_SESSION %s logged_in=1"), bStart ? TEXT("start") : TEXT("stop"));
+    Instance->GetTimerManager().ListTimers();
+}
+
+FAutoConsoleCommandWithWorldAndArgs SteamSessionWitnessCommand(TEXT("DDS2.PIE.SteamSessionWitness"),
+    TEXT("Inspect Steam identity and the multiplayer login timer in the isolated PIE bench."),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ProbeSteamSession));
+}
+#endif

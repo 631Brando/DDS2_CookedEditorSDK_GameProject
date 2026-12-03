@@ -1,5 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Components/SlateWrapperTypes.h"
+#include "Containers/Ticker.h"
 #include "Subsystems/LocalPlayerSubsystem.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=Engine -ObjectName=LocalPlayerSubsystem -FallbackName=LocalPlayerSubsystem
 #include "HeldItemPreviewSubsystem.generated.h"
 
@@ -16,6 +18,16 @@ public:
     
     UFUNCTION(BlueprintCallable)
     void ClearHeldItemPreview(UUserWidget* TransferOwner);
-    
+
+    void Deinitialize() override;
+
+private:
+    void ReleasePreview();
+    bool UpdatePreview(float DeltaTime);
+
+    TWeakObjectPtr<UUserWidget> PreviewOwner;
+    TWeakObjectPtr<UUserWidget> Preview;
+    FTSTicker::FDelegateHandle PreviewTick;
+    ESlateVisibility OriginalVisibility = ESlateVisibility::Visible;
 };
 

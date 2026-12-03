@@ -11,6 +11,7 @@ class DRUGDEALERSIMULATOR2_API ADrugDealerSimulator2GameModeBase : public AGameM
     GENERATED_BODY()
 public:
     ADrugDealerSimulator2GameModeBase(const FObjectInitializer& ObjectInitializer);
+    void PostInitializeComponents() override;
 
     UFUNCTION(BlueprintCallable)
     void PostActorFullyLoaded(URamaSaveComponent* RamaSaveComponent, const FString& LevelPackageName);

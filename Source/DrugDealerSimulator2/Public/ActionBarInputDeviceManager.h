@@ -31,6 +31,8 @@ private:
     
 public:
     UActionBarInputDeviceManager();
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    virtual void Deinitialize() override;
 
     UFUNCTION(BlueprintCallable)
     void SetDefaultGamepadGlyphDevice(EActionBarInputDeviceType NewDefaultGamepadGlyphDevice);

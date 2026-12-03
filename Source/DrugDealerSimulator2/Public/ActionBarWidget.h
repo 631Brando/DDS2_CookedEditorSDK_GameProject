@@ -32,6 +32,9 @@ public:
     void RefreshFromSubsystem();
     
 protected:
+    virtual void NativeConstruct() override;
+    virtual void NativeDestruct() override;
+
     UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
     void OnEntriesRefreshed(const TArray<FActionBarEntryData>& Entries);
     

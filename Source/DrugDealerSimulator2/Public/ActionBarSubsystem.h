@@ -38,6 +38,8 @@ private:
     
 public:
     UActionBarSubsystem();
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    virtual void Deinitialize() override;
 
     UFUNCTION(BlueprintCallable)
     static void ShowGamepadGlyph(UImage* Image, FKey Key);

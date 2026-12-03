@@ -32,6 +32,7 @@ private:
     FDelegateHandle SearchCompleteHandle;
     IOnlineSessionPtr JoiningSessions;
     FDelegateHandle JoinCompleteHandle;
+    FTimerHandle LoginCheckTimer;
 
     void FinishSessionSearch(bool bSuccessful);
     void FinishSessionJoin(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
