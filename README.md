@@ -105,10 +105,13 @@ two exceptions, which are original code rather than stubs, are:
 
 ## Which game build this matches
 
-This branch of `Source/` and `Plugins/` matches the **`community_ui_overhaul` Steam beta, build 27030011**
-(the "new UI" dev build, updated 2026-11-30). It was regenerated from UE4SS v3.0.1 UHT header dumps: first of
-build 26966570, then brought up to 27030011 from a dump of that build. Each beta update can change the game's
-classes; if the editor crashes opening Isla Sombra after Steam updates the beta, the stub needs the same refresh.
+This branch of `Source/` and `Plugins/` matches **Steam build 27074167** (2026-12-03), the update that moved
+the `community_ui_overhaul` "new UI" content to the public branch. It was regenerated from UE4SS v3.0.1 UHT
+header dumps: first of beta build 26966570, then brought up to beta build 27030011 and to 27074167 from a dump of
+each. 27074167 adds one class (`UPadGlyphRichTextDecorator`) and reorders `ACustomBody`'s attachments; its
+engine-side layouts are identical to 27030011's, so the same engine works. Each game update can change the
+game's classes; if the editor crashes opening Isla Sombra after Steam updates the game, the stub needs the same
+refresh.
 
 - **It needs the matching engine.** The beta was built on a modified UE 5.3.2: `FRichImageRow` has a second
   brush, `URichTextBlockImageDecorator` an `ImageSetXSX` table, `USkinnedMeshComponent` an extra flag in the
@@ -127,8 +130,9 @@ classes; if the editor crashes opening Isla Sombra after Steam updates the beta,
 This README sits on both branches of this repo, so check which one you have:
 
 - **Public Steam branch** (the default): use `main` of this repo and the latest engine release
-  (`BrandoCookedEditor-UE5.3.2`). The installer does this unless it detects a beta. Whether the public build
-  will need the same engine changes has not been checked yet.
+  (`BrandoCookedEditor-UE5.3.2`). The installer does this unless it detects a beta. **Since build 27074167
+  (2026-12-03) the public branch carries the new-UI content**, so until `main` and the installer catch up, a
+  public-branch game needs this branch and the beta engine below; `main` matches the pre-update build.
 - **`community_ui_overhaul` beta**: use the `community_ui_overhaul` branch of this repo and the engine
   built from `BrandoCookedEditor-UE5.3.2-beta-community-ui-overhaul`, published as a GitHub *pre-release*
   so it is never the "latest" release public users get. Installer v1.2.2 and later read the game's Steam

@@ -13,14 +13,14 @@ ACustomBody::ACustomBody(const FObjectInitializer& ObjectInitializer) : Super(Ob
     this->BodySpecial = CreateDefaultSubobject<USkeletalMeshComponentBudgeted>(TEXT("BodySpecial"));
     this->BodyFacialHair = CreateDefaultSubobject<USkeletalMeshComponentBudgeted>(TEXT("BodyFacialHair"));
     this->BodyBackpack = CreateDefaultSubobject<USkeletalMeshComponentBudgeted>(TEXT("BodyBackpack"));
-    this->BodySpecial->SetupAttachment(BodyTop);
-    this->BodyFacialHair->SetupAttachment(BodyTop);
-    this->BodyBackpack->SetupAttachment(BodyTop);
     this->BodyTop->SetupAttachment(RootComponent);
     this->BodyHat->SetupAttachment(BodyTop);
     this->BodyHead->SetupAttachment(BodyTop);
     this->BodyBottom->SetupAttachment(BodyTop);
     this->BodyShoes->SetupAttachment(BodyTop);
+    this->BodySpecial->SetupAttachment(BodyTop);
+    this->BodyFacialHair->SetupAttachment(BodyTop);
+    this->BodyBackpack->SetupAttachment(BodyTop);
 }
 
 void ACustomBody::SetVisibilityBasedAnimTickOption(EVisibilityBasedAnimTickOption AnimTickOption) {
