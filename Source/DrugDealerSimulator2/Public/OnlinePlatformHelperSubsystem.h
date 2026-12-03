@@ -3,6 +3,7 @@
 #include "Subsystems/GameInstanceSubsystem.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=Engine -ObjectName=GameInstanceSubsystem -FallbackName=GameInstanceSubsystem
 #include "GameFramework/OnlineReplStructs.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=Engine -ObjectName=UniqueNetIdRepl -FallbackName=UniqueNetIdRepl
 #include "FindSessionsCallbackProxy.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=OnlineSubsystemUtils -ObjectName=BlueprintSessionResult -FallbackName=BlueprintSessionResult
+#include "Interfaces/OnlineSessionInterface.h"
 #include "DdsUserSessionSettings.h"
 #include "EDdsOnlineSessionState.h"
 #include "MultiplayerOnCreateSessionCompleteDelegate.h"
@@ -22,6 +23,18 @@ public:
 private:
     UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
     ULocalPlayer* LocalPlr;
+
+    // Native-only standalone-PIE session state (PR #4). Not reflected, so it never touches the
+    // cooked class layout.
+    bool bOwnsPieOfflineSession = false;
+    IOnlineSessionPtr BrowseSessions;
+    TSharedPtr<FOnlineSessionSearch> ActiveSearch;
+    FDelegateHandle SearchCompleteHandle;
+    IOnlineSessionPtr JoiningSessions;
+    FDelegateHandle JoinCompleteHandle;
+
+    void FinishSessionSearch(bool bSuccessful);
+    void FinishSessionJoin(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
     
 public:
     UPROPERTY(BlueprintAssignable, BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
@@ -46,6 +59,7 @@ public:
     bool bIsJoiningSession;
     
     UOnlinePlatformHelperSubsystem();
+    virtual void Deinitialize() override;
 
     UFUNCTION(BlueprintCallable, meta=(WorldContext="WorldContextObject"))
     void ShowProfileUI(UObject* WorldContextObject, const FUniqueNetIdRepl& Requestor, const FUniqueNetIdRepl& Requestee);

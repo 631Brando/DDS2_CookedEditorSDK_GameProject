@@ -16,6 +16,9 @@ class DRUGDEALERSIMULATOR2_API UBlueprintCPPHelperLibrary : public UBlueprintFun
 public:
     UBlueprintCPPHelperLibrary();
 
+    UFUNCTION(BlueprintCallable)
+    static TArray<uint8> ConvertColorsToBytes(TArray<FColor> Colors, int32 Size);
+
 private:
     UFUNCTION(BlueprintCallable, BlueprintPure)
     static FString UniqueNetIdReplToString(const FUniqueNetIdRepl& UniqueNetId);
@@ -61,9 +64,6 @@ private:
     
     UFUNCTION(BlueprintCallable)
     static FString EncodeSessionPassword(FText Password);
-    
-    UFUNCTION(BlueprintCallable)
-    static TArray<uint8> ConvertColorsToBytes(TArray<FColor> Colors, int32 Size);
     
     UFUNCTION(BlueprintCallable, BlueprintPure)
     static FBPUniqueNetId Conv_UniqueNetIdReplToBPUniqueNetId(const FUniqueNetIdRepl& UniqueNetId);

@@ -32,5 +32,17 @@ public class DrugDealerSimulator2 : ModuleRules {
             "RamaSaveSystem",
             "Slate",
         });
+        PrivateDependencyModuleNames.AddRange(new string[] {
+            "AssetRegistry",
+            "NavigationSystem",
+            "Projects",
+            "RenderCore",
+        });
+        if (Target.bBuildEditor && Target.Platform == UnrealTargetPlatform.Win64) {
+            PrivateDependencyModuleNames.Add("Steamworks");
+            PrivateDefinitions.Add("DDS2_PIE_STEAM_PLATFORM=1");
+        } else {
+            PrivateDefinitions.Add("DDS2_PIE_STEAM_PLATFORM=0");
+        }
     }
 }
