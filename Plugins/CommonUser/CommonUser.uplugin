@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0-stub",
+	"FriendlyName": "CommonUser (DDS2 layout stub)",
+	"Description": "Layout-only stub of Lyra's CommonUser module, generated from a UE4SS UHT dump of the DDS2 community_ui_overhaul beta (Steam build 26966570) so the cooked editor can load the game's assets that reference /Script/CommonUser. No behaviour.",
+	"Category": "DDS2 SDK",
+	"CreatedBy": "DDS2 SDK",
+	"EnabledByDefault": false,
+	"CanContainContent": false,
+	"Modules": [ { "Name": "CommonUser", "Type": "Runtime", "LoadingPhase": "Default" } ],
+	"Plugins": [  ]
+}

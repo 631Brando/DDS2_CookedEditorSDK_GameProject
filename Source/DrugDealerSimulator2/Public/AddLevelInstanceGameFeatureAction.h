@@ -36,6 +36,9 @@ protected:
 public:
     UAddLevelInstanceGameFeatureAction();
 
+    virtual void OnGameFeatureActivating(FGameFeatureActivatingContext& Context) override;
+    virtual void OnGameFeatureDeactivating(FGameFeatureDeactivatingContext& Context) override;
+
 protected:
     UFUNCTION(BlueprintCallable)
     void OnLevelInstanceShown();

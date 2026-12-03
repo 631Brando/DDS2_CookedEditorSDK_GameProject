@@ -1,18 +1,20 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "Subsystems/GameInstanceSubsystem.h"
-#include "FindSessionsCallbackProxy.h"
+#include "Subsystems/GameInstanceSubsystem.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=Engine -ObjectName=GameInstanceSubsystem -FallbackName=GameInstanceSubsystem
+#include "GameFramework/OnlineReplStructs.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=Engine -ObjectName=UniqueNetIdRepl -FallbackName=UniqueNetIdRepl
+#include "FindSessionsCallbackProxy.h" // was: CROSS-MODULE INCLUDE V2: -ModuleName=OnlineSubsystemUtils -ObjectName=BlueprintSessionResult -FallbackName=BlueprintSessionResult
+#include "Interfaces/OnlineSessionInterface.h"
 #include "DdsUserSessionSettings.h"
+#include "EDdsOnlineSessionState.h"
 #include "MultiplayerOnCreateSessionCompleteDelegate.h"
 #include "MultiplayerOnDestroySessionCompleteDelegate.h"
 #include "MultiplayerOnJoinSessionCompleteParsedDelegate.h"
-#include "MultiplayerOnSessionInviteAcceptedCompleteDelegate.h"
-#include "MultiplayerOnSessionInviteReceivedCompleteDelegate.h"
 #include "MultiplayerOnStartSessionCompleteDelegate.h"
 #include "OnFindSessionAllSessionsCompleteDelegate.h"
 #include "OnlinePlatformHelperSubsystem.generated.h"
 
 class ULocalPlayer;
+class UObject;
 
 UCLASS(Blueprintable)
 class DRUGDEALERSIMULATOR2_API UOnlinePlatformHelperSubsystem : public UGameInstanceSubsystem {
@@ -21,6 +23,18 @@ public:
 private:
     UPROPERTY(BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
     ULocalPlayer* LocalPlr;
+
+    // Native-only standalone-PIE session state (PR #4). Not reflected, so it never touches the
+    // cooked class layout.
+    bool bOwnsPieOfflineSession = false;
+    IOnlineSessionPtr BrowseSessions;
+    TSharedPtr<FOnlineSessionSearch> ActiveSearch;
+    FDelegateHandle SearchCompleteHandle;
+    IOnlineSessionPtr JoiningSessions;
+    FDelegateHandle JoinCompleteHandle;
+
+    void FinishSessionSearch(bool bSuccessful);
+    void FinishSessionJoin(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
     
 public:
     UPROPERTY(BlueprintAssignable, BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
@@ -28,12 +42,6 @@ public:
     
     UPROPERTY(BlueprintAssignable, BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
     FMultiplayerOnStartSessionComplete MultiplayerOnStartSessionComplete;
-    
-    UPROPERTY(BlueprintAssignable, BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
-    FMultiplayerOnSessionInviteReceivedComplete MultiplayerOnSessionInviteReceivedComplete;
-    
-    UPROPERTY(BlueprintAssignable, BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
-    FMultiplayerOnSessionInviteAcceptedComplete MultiplayerOnSessionInviteAcceptedComplete;
     
     UPROPERTY(BlueprintAssignable, BlueprintReadWrite, EditAnywhere, meta=(AllowPrivateAccess=true))
     FMultiplayerOnJoinSessionCompleteParsed MultiplayerOnJoinSessionCompleteParsed;
@@ -51,33 +59,22 @@ public:
     bool bIsJoiningSession;
     
     UOnlinePlatformHelperSubsystem();
+    virtual void Deinitialize() override;
 
-    UFUNCTION(BlueprintCallable)
-    void UnloadDlcRelatedGameFeaturePlugin(FName DlcEntryRowName, bool bKeepFeatureRegistered);
+    UFUNCTION(BlueprintCallable, meta=(WorldContext="WorldContextObject"))
+    void ShowProfileUI(UObject* WorldContextObject, const FUniqueNetIdRepl& Requestor, const FUniqueNetIdRepl& Requestee);
     
     UFUNCTION(BlueprintCallable)
-    void MountPlugin(const FString& PluginName);
+    void SetUsingMultiplayerFeatures(bool bUsingMP);
     
     UFUNCTION(BlueprintCallable)
-    bool LoadShaderbytecode(const FString& LibraryName, const FString& LibraryDir, bool bNative);
+    void PsSubscriptionCheck();
     
-    UFUNCTION(BlueprintCallable)
-    void LoadDlcRelatedGameFeaturePlugin(FName DlcEntryRowName);
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    static bool IsConnectedToNetwork();
     
-    UFUNCTION(BlueprintCallable)
-    bool LoadAssetRegistry(const FString& LibraryName, const FString& LibraryDir);
-    
-    UFUNCTION(BlueprintCallable)
-    void LoadAndActivateDlcRelatedGameFeaturePlugin(FName DlcEntryRowName);
-    
-    UFUNCTION(BlueprintCallable)
-    void GetDlcRelatedGameFeaturePluginUrl(FName DlcEntryRowName, FString& DlcGameFeaturePluginUrl);
-    
-    UFUNCTION(BlueprintCallable)
-    void GetDlcRelatedGameFeaturePluginNameString(FName DlcEntryRowName, FString& DlcGameFeaturePluginNameString);
-    
-    UFUNCTION(BlueprintCallable)
-    void GetDlcEntryUnlockCraftingGroups(FName DlcEntryRowName, FName& UnlockCraftingGroupName);
+    UFUNCTION(BlueprintCallable, meta=(WorldContext="WorldContextObject"))
+    static void GetSessionState(UObject* WorldContextObject, EDdsOnlineSessionState& SessionState);
     
     UFUNCTION(BlueprintCallable)
     void FindAllDdsSessions();
@@ -86,25 +83,19 @@ public:
     void DestroySession();
     
     UFUNCTION(BlueprintCallable)
-    void DeactivateDlcRelatedGameFeaturePlugin(FName DlcEntryRowName);
-    
-    UFUNCTION(BlueprintCallable)
     void DdsJoinSession(const FBlueprintSessionResult& OnlineSession);
     
     UFUNCTION(BlueprintCallable)
     void CreateDdsSession(FDdsUserSessionSettings UserSessionData);
     
     UFUNCTION(BlueprintCallable)
-    void CheckForDlcOwneship(FName DlcEntryRowName, bool& bLocalUserOwnsDlc);
+    void CheckUserLoggedIn();
     
     UFUNCTION(BlueprintCallable)
     void AttemptLocalPlayerSet();
     
     UFUNCTION(BlueprintCallable)
     void AttemptAutoLogin();
-    
-    UFUNCTION(BlueprintCallable)
-    bool AddToPluginsList(const FString& PluginFilename);
     
 };
 
