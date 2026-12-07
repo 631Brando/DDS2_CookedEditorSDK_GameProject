@@ -99,8 +99,7 @@ and under what conditions.
 defined values and clear their out-params. The module compiles and links, and that is enough to give
 Blueprints a real API surface to work with, but calling into these classes from C++ yields empty or
 zero results — the actual behaviour lives in the shipped game binary at runtime. The reconstructed
-PIE behaviour below only runs in an editor build, in standalone PIE, when its launch option is
-passed; without the options the stubs behave as before.
+PIE behaviour below runs in an editor build and requires the corresponding launch option.
 
 `InventoryComponent.cpp` documents the scope of the stubs. The SDK also contains original helpers:
 
@@ -117,6 +116,9 @@ passed; without the options the stubs behave as before.
 - `-DDS2PIESteamPlatform` — enables the Steam DLC, profile and session functions (needs Steam running).
 - `-DDS2PIELanSessions` — enables LAN session create, browse and join for local co-op tests.
 - `-DDS2PIECoopStationStock` — replicates ordinary station stock from the host to nearby clients.
+- `-DDS2PIECookedClientStreaming` — defers player-driven World Partition streaming until the
+  replicated controller takes over from the temporary controller in a PIE client. Use it when
+  joining a listen server on cooked Isla Sombra triggers `MissingLevelPackage`.
 
 The `DDS2.PIE.*` console commands under `Private/Tests/` (enabled by their own `-DDS2PIE...Probe`
 and `...Witness` options) are validation probes used while reconstructing these bodies. They do
